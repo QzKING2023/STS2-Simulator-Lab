@@ -64,7 +64,7 @@ public static class AdapterErrorCatalog
         {
             [AdapterErrorCode.MissingFile] = new("MOD-001", true, true, "Restore the referenced file in the fixed snapshot and rerun conversion."),
             [AdapterErrorCode.InvalidFormat] = new("MOD-002", false, true, "Repair the adapter document or manifest format before conversion."),
-            [AdapterErrorCode.UnsupportedVersion] = new("MOD-003", false, true, "Select an exact 0.111.0-compatible variant; never fall back silently."),
+            [AdapterErrorCode.UnsupportedVersion] = new("MOD-003", false, true, "Select an exact canonical-profile-compatible variant; never fall back silently."),
             [AdapterErrorCode.MissingField] = new("MOD-004", false, true, "Populate the required field at the reported path."),
             [AdapterErrorCode.InvalidValue] = new("MOD-005", false, true, "Replace the value with one satisfying the standard model contract."),
             [AdapterErrorCode.DuplicateId] = new("MOD-006", false, true, "Give each definition a unique stable ID."),

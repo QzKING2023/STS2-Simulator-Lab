@@ -43,6 +43,12 @@ bool RejectsRunAction(Action action)
     catch (InvalidOperationException) { return true; }
 }
 
+bool RejectsArgument(Action action)
+{
+    try { action(); return false; }
+    catch (ArgumentException) { return true; }
+}
+
 CombatCaseHeaderV1 Header() => new()
 {
     CharacterModelId = "IRONCLAD",
@@ -89,6 +95,110 @@ CombatRootV1 Root() => new()
 
 var root = Root();
 Check("version pin", root.Header.GameVersion == "v0.111.0" && root.Header.GameCommit == "41cef1ea" && root.Header.MainAssemblyHash == 222455745);
+var profile = new CanonicalInputProfileV1
+{
+    ProfileId = "sts2-0.113.1-cvc-20261116",
+    TargetGameVersion = "0.113.1",
+    GameCommit = "d09d48e5",
+    MainAssemblyHash = 358281912,
+    GameReleaseInfoSha256 = new string('a', 64),
+    SnapshotId = "workshop-snapshot-20261116-1030",
+    SnapshotContentSha256 = new string('b', 64),
+    SnapshotManifestSha256 = new string('c', 64),
+    DependencyClosure = ["BaseLib@3.4.7", "STS2-RitsuLib@0.6.12", "MinionLib@0.4.0"],
+    Configuration = "public-beta;single-player;native-run",
+    Seeds = ["LAB_PROFILE_01", "LAB_PROFILE_02"],
+    Producers = new CanonicalInputProducerLineageV1
+    {
+        GameInput = "game-input/0.113.1",
+        Snapshot = "workshop-snapshot/v1",
+        Worker = "mod-worker-run/v1",
+        Adapter = "native-run/v1",
+        Collector = "native-run-collector/v1",
+    },
+}.WithComputedDigest();
+Check("canonical input profile validates", profile.Validate().Count == 0);
+Check("canonical input profile digest is stable", CanonicalInputProfileV1.FromJson(profile.ToJson()).ComputeDigest() == profile.ProfileDigest);
+var profileRun = CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "LAB_PROFILE_01", "SimulatorLab.NativeRun", profile.Configuration, "native-run/v1", "native-run-collector/v1");
+Check("profile-bound canonical run accepts 0.113.1", profileRun.Validate().Count == 0 && profileRun.TargetGameVersion == "0.113.1" && profileRun.ProfileId == profile.ProfileId);
+Check("profile digest mismatch is rejected", (profile with { TargetGameVersion = "0.113.0" }).Validate().Any(x => x.Contains("digest", StringComparison.OrdinalIgnoreCase)));
+Check("profile source mutation changes digest", (profile with { TargetGameVersion = "0.113.0" }).ComputeDigest() != profile.ProfileDigest);
+Check("profile seed mismatch is rejected", RejectsArgument(() => CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "UNKNOWN-SEED", "SimulatorLab.NativeRun", profile.Configuration, "native-run/v1", "native-run-collector/v1")));
+Check("profile configuration mismatch is rejected", RejectsArgument(() => CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "LAB_PROFILE_01", "SimulatorLab.NativeRun", "wrong-configuration", "native-run/v1", "native-run-collector/v1")));
+var realProfilePath = Path.Combine("docs", "reports", "phase0-canonical-input-profile.json");
+var realProfile = CanonicalInputProfileV1.FromJson(File.ReadAllText(realProfilePath));
+var realProfileRun = CanonicalRunInputV1.FromProfile(realProfile, "CVC", "0.10.0", realProfile.Seeds[0], "SimulatorLab.NativeRun", realProfile.Configuration, realProfile.Producers.Adapter, realProfile.Producers.Collector);
+Check("real 0.113.1 profile produces valid canonical input", realProfile.Validate().Count == 0 && realProfileRun.Validate(realProfile).Count == 0 && realProfileRun.TargetGameVersion == "0.113.1");
+var realSnapshotRoot = Path.Combine("local-mods", realProfile.SnapshotId);
+var realSnapshotManifest = realSnapshotRoot + ".manifest.json";
+var realCatalog = ModCatalogParser.Parse(realSnapshotRoot, realSnapshotManifest, realProfile);
+Check("real profile catalog binds target and snapshot", realCatalog.TargetGameVersion == realProfile.TargetGameVersion && realCatalog.SnapshotId == realProfile.SnapshotId && realCatalog.SnapshotContentSha256 == realProfile.SnapshotContentSha256 && realCatalog.Errors.All(e => e.Code is not ModCatalogErrorCode.InvalidValue));
+var realResolution = DependencyResolver.Resolve(realCatalog, ["Watcher"], realProfile);
+Check("real profile resolver retains lineage", realResolution.ProfileId == realProfile.ProfileId && realResolution.ProfileDigest == realProfile.ProfileDigest && realResolution.SnapshotManifestSha256 == realProfile.SnapshotManifestSha256 && realResolution.TargetGameVersion == realProfile.TargetGameVersion);
+var mismatchedRun = realProfileRun with { TargetGameVersion = "0.113.0" };
+Check("canonical input target mismatch is rejected", mismatchedRun.Validate(realProfile).Any(x => x.Contains("target game version", StringComparison.OrdinalIgnoreCase)));
+var mismatchedSeedRun = realProfileRun with { Seed = "UNDECLARED-SEED" };
+Check("canonical input seed mutation is rejected", mismatchedSeedRun.Validate(realProfile).Any(x => x.Contains("seed", StringComparison.OrdinalIgnoreCase)));
+var preflight = new ModCompatibilityPreflightV1
+{
+    ProfileId = profile.ProfileId,
+    ProfileDigest = profile.ProfileDigest,
+    ModId = "CVC",
+    ModVersion = "0.10.0",
+    SourceAssemblySha256 = new string('d', 64),
+    RepairedAssemblySha256 = new string('e', 64),
+    Outcome = ModCompatibilityOutcomeV1.Repaired,
+    Rules = [new("api-0113-merchant", "0.111.0", "0.113.1", ModCompatibilityIssueKindV1.RenamedApi, "CardSelection.old", "CardSelection.new", "fixture/cvc-rule")],
+    Issues = [],
+    OriginalBytesPreserved = true,
+}.WithComputedDigest();
+Check("profile-bound compatibility preflight validates", preflight.Validate(profile).Count == 0 && preflight.IsLoadable);
+Check("compatibility preflight rejects unresolved promotion", (preflight with
+{
+    Outcome = ModCompatibilityOutcomeV1.Ready,
+    RepairedAssemblySha256 = null,
+    Issues = [new("unsupported-transpiler", ModCompatibilityIssueKindV1.Transpiler, ModCompatibilityOutcomeV1.Unsupported, "old.il", "old IL layout is not safely portable")],
+}).Validate(profile).Any(x => x.Contains("successful compatibility outcome", StringComparison.Ordinal)));
+Check("compatibility preflight keeps original bytes", preflight.OriginalBytesPreserved && preflight.SourceAssemblySha256 != preflight.RepairedAssemblySha256);
+var measurement = new RunMeasurementV1
+{
+    Provenance = new RunMeasurementProvenanceV1
+    {
+        GameVersion = "0.111.0", GameCommit = "41cef1ea", SourceRevision = "fixture-source",
+        BuildId = "fixture-build", BuildManifestSha256 = new string('a', 64), InputDigest = new string('b', 64),
+        Seed = "fixture-seed", Scenario = "core-fork", Observation = "detailed", DegreeOfParallelism = 1, RunOrder = 0,
+    },
+    Scopes = [
+        new RunMeasurementScopeV1 { Name = "startup", Kind = "inclusive", OverlapGroup = "process", WallMilliseconds = 1 },
+        new RunMeasurementScopeV1 { Name = "fork", Kind = "exclusive", OverlapGroup = "core", WallMilliseconds = 2 },
+    ],
+    Metrics = new RunMeasurementMetricsV1 { ProcessCpuMilliseconds = 3, PeakWorkingSetBytes = 4, AllocatedBytes = 5, ConfirmedActions = 2, Queries = 1, ExpandedNodes = 4, Candidates = 8, EvidenceBytes = 16 },
+    Correctness = new RunMeasurementCorrectnessV1 { ActionDigest = "actions", Terminal = "Death", StateDigest = "state", RngDigest = "rng", TraceDigest = "trace", ParentDigest = "parent", ParentBranchUnchanged = true },
+    Statistics = new RunMeasurementStatisticsV1 { PairId = "pair-1", Variant = "baseline", RepetitionCount = 3, Interleaving = "A-B-A-B", PairedMedianWallReduction = 0, Bootstrap95Lower = -0.1, Bootstrap95Upper = 0.1 },
+};
+Check("benchmark measurement contract accepts complete provenance", measurement.Validate().Count == 0);
+Check("benchmark measurement normalizes per action/query/node", measurement.Metrics.PerAction(10) == 5 && measurement.Metrics.PerQuery(10) == 10 && measurement.Metrics.PerExpandedNode(8) == 2);
+Check("benchmark measurement rejects missing parent proof", (measurement with { Correctness = measurement.Correctness with { ParentBranchUnchanged = false } }).Validate().Any(x => x.Contains("parent-branch", StringComparison.Ordinal)));
+Check("benchmark measurement rejects duplicate scope names", (measurement with { Scopes = [measurement.Scopes[0], measurement.Scopes[0]] }).Validate().Any(x => x.Contains("scope names", StringComparison.Ordinal)));
+Check("benchmark measurement rejects a different game build", (measurement with { Provenance = measurement.Provenance with { GameCommit = "wrong-commit" } }).Validate().Any(x => x.Contains("provenance", StringComparison.Ordinal)));
+var searchTelemetry = new SearchQueryTelemetryV1
+{
+    Query = 1, RootDigest = new string('c', 64), DegreeOfParallelism = 1,
+    WallMilliseconds = 3, CpuMilliseconds = 2, AllocatedBytes = 128,
+    ExpandedNodes = 4, Candidates = 8, CancellationReason = SearchCancellationReasonV1.Completed,
+    StopReason = "none", Members = [new SearchMemberTelemetryV1
+    {
+        Member = "PrimaryBeam", Calls = 2, WallMilliseconds = 1, CpuMilliseconds = 1,
+        AllocatedBytes = 64, ExpandedNodes = 4, Candidates = 8,
+        CancellationReason = SearchCancellationReasonV1.Completed,
+    }],
+    ActionDigest = "actions", StateDigest = "state", RngDigest = "rng", ParentDigest = "parent", ParentBranchUnchanged = true,
+};
+Check("search telemetry accepts unified query/member record", searchTelemetry.Validate().Count == 0);
+Check("search telemetry accepts DOP4 evidence", (searchTelemetry with { DegreeOfParallelism = 4 }).Validate().Count == 0);
+Check("search telemetry rejects unknown cancellation reason", (searchTelemetry with { CancellationReason = "mystery" }).Validate().Any(x => x.Contains("cancellation", StringComparison.OrdinalIgnoreCase)));
+Check("search telemetry rejects missing parent proof", (searchTelemetry with { ParentBranchUnchanged = false }).Validate().Any(x => x.Contains("parent", StringComparison.OrdinalIgnoreCase)));
+Check("search telemetry rejects duplicate member names", (searchTelemetry with { Members = [searchTelemetry.Members[0], searchTelemetry.Members[0]] }).Validate().Any(x => x.Contains("Member telemetry names", StringComparison.Ordinal)));
 Check("complete exact capture accepted", CombatCaptureValidator.ValidateExactReady(root).IsExactReady);
 
 var fork = root.Fork();
@@ -341,6 +451,34 @@ Check("dependency resolver reports missing exact compatibility variant", Depende
 var perturbedCatalog = modCatalogA with { Manifests = modCatalogA.Manifests.Reverse().ToList() };
 var perturbedResolution = DependencyResolver.Resolve(perturbedCatalog);
 Check("dependency graph output is stable under manifest order perturbation", JsonSerializer.Serialize(dependencyResolution) == JsonSerializer.Serialize(perturbedResolution));
+var profileCatalog = modCatalogA with
+{
+    TargetGameVersion = profile.TargetGameVersion,
+    SnapshotManifestSha256 = new string('d', 64),
+    Manifests = modCatalogA.Manifests.Select(m => m with
+    {
+        CompatibilityVariants = m.CompatibilityVariants.Select(v => v with { TargetGameVersion = profile.TargetGameVersion }).ToList(),
+    }).ToList(),
+};
+var profileResolution = DependencyResolver.Resolve(profileCatalog, ["Watcher"], profile.TargetGameVersion);
+Check("dependency resolver accepts explicit profile target", profileResolution.TargetGameVersion == profile.TargetGameVersion && profileResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.UnsupportedVersion));
+var profileForCatalog = (profile with
+{
+    SnapshotId = modCatalogA.SnapshotId,
+    SnapshotContentSha256 = modCatalogA.SnapshotContentSha256,
+    SnapshotManifestSha256 = new string('d', 64),
+}).WithComputedDigest();
+var profileResolutionBound = DependencyResolver.Resolve(profileCatalog, ["Watcher"], profileForCatalog);
+Check("dependency resolver binds profile snapshot and target", profileResolutionBound.TargetGameVersion == profileForCatalog.TargetGameVersion && profileResolutionBound.Diagnostics.Count == 0);
+var noCompatProfileResolution = DependencyResolver.Resolve(profileCatalog with
+{
+    Manifests = profileCatalog.Manifests.Select(m => m.ModId == "STS2-RitsuLib"
+        ? m with { CompatibilityVariants = modCatalogA.Manifests.Single(x => x.ModId == "STS2-RitsuLib").CompatibilityVariants }
+        : m).ToList(),
+}, ["LexNinja2"], profileForCatalog);
+Check("profile resolver reports missing exact variant", noCompatProfileResolution.Diagnostics.Any(d => d.Code == ModCatalogErrorCode.UnsupportedVersion));
+var invalidTargetResolution = DependencyResolver.Resolve(modCatalogA, ["Watcher"], "");
+Check("dependency resolver fails closed on invalid explicit target", invalidTargetResolution.Diagnostics.Any(d => d.Code == ModCatalogErrorCode.UnsupportedVersion));
 var missingFileCatalog = ModCatalogParser.Parse(Path.Combine(".build", "missing-mod-snapshot"), Path.Combine(".build", "missing-mod-snapshot.manifest.json"));
 Check("mod catalog reports missing files with stable code", missingFileCatalog.Errors.All(e => e.Code == ModCatalogErrorCode.MissingFile));
 var adapterFixtureRoot = Path.Combine("tests", "fixtures", "mods");
@@ -349,6 +487,18 @@ var normalAdapter = ModAdapterConverter.ConvertJson(File.ReadAllText(Path.Combin
 Check("adapter normal fixture enters all standard models", normalAdapter.IsSuccess && normalAdapter.Model is { Characters.Count: 1, Cards.Count: 1, Relics.Count: 1, Powers.Count: 1, Enemies.Count: 1, Encounters.Count: 1, Events.Count: 1, Rewards.Count: 1 } && normalAdapter.Model.ResourceResults.Count == 3);
 Check("adapter normal fixture commits atomically", normalAdapter.Report.RegistryCommitted && adapterRegistry.PackageCount == 1 && adapterRegistry.DefinitionCount == 8);
 Check("adapter normal fixture sorts definition ids", normalAdapter.Model is not null && normalAdapter.Model.AllIds.SequenceEqual(normalAdapter.Model.AllIds.OrderBy(x => x, StringComparer.Ordinal)));
+var profileAdapterDocument = ModAdapterDocumentParser.Parse(File.ReadAllText(Path.Combine(adapterFixtureRoot, "normal.json")), "fixture/profile-normal.json").Document! with { TargetGameVersion = profile.TargetGameVersion, CompatibilityVariant = profile.TargetGameVersion };
+var profileAdapter = ModAdapterConverter.ConvertForProfile(profileAdapterDocument, profile, new ModDefinitionRegistry());
+Check("adapter accepts explicit profile target", profileAdapter.IsSuccess && profileAdapter.Report.TargetGameVersion == profile.TargetGameVersion && profileAdapter.Report.ProfileId == profile.ProfileId && profileAdapter.Report.ProfileDigest == profile.ProfileDigest && profileAdapter.Report.CompatibilityVariant == profile.TargetGameVersion);
+var realProfileAdapterDocument = profileAdapterDocument with { TargetGameVersion = realProfile.TargetGameVersion, CompatibilityVariant = realProfile.TargetGameVersion };
+var realProfileAdapter = ModAdapterConverter.ConvertForProfile(realProfileAdapterDocument, realProfile, new ModDefinitionRegistry());
+Check("adapter report binds real profile lineage", realProfileAdapter.IsSuccess && realProfileAdapter.Report.TargetGameVersion == realProfile.TargetGameVersion && realProfileAdapter.Report.ProfileId == realProfile.ProfileId && realProfileAdapter.Report.ProfileDigest == realProfile.ProfileDigest && realProfileAdapter.Report.CompatibilityVariant == realProfile.TargetGameVersion);
+var missingVariantAdapter = ModAdapterConverter.ConvertForProfile(profileAdapterDocument with { CompatibilityVariant = null }, profile, new ModDefinitionRegistry());
+Check("adapter rejects missing exact profile variant", missingVariantAdapter.Errors.Any(e => e.Code == AdapterErrorCode.UnsupportedVersion && e.StableCode == "MOD-003"));
+var wrongVariantAdapter = ModAdapterConverter.ConvertForProfile(profileAdapterDocument with { CompatibilityVariant = "0.113.0" }, profile, new ModDefinitionRegistry());
+Check("adapter rejects wrong exact profile variant", wrongVariantAdapter.Errors.Any(e => e.Code == AdapterErrorCode.UnsupportedVersion && e.StableCode == "MOD-003"));
+var wrongDigestAdapter = ModAdapterConverter.ConvertForProfile(profileAdapterDocument with { ProfileDigest = new string('f', 64) }, profile, new ModDefinitionRegistry());
+Check("adapter rejects profile digest mismatch", wrongDigestAdapter.Errors.Any(e => e.Code == AdapterErrorCode.DataError && e.StableCode == "MOD-009"));
 var generatedToken = ModAdapterConverter.Convert(new ModAdapterDocument(
     "Watcher", "Watcher", "1.5.14", "0.111.0", "fixture/generated-token",
     [new AdapterFileInput("Watcher.dll", true)], [], [],

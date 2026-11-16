@@ -194,6 +194,15 @@ public sealed record CompatibilityReport(
     string DeterminismDigest,
     bool RegistryCommitted)
 {
+    /// <summary>
+    /// Canonical profile identity when this report was produced by a
+    /// profile-bound conversion. Historical wrapper conversions leave these
+    /// fields null.
+    /// </summary>
+    public string? ProfileId { get; init; }
+    public string? ProfileDigest { get; init; }
+    public string? CompatibilityVariant { get; init; }
+
     public bool IsSuccess => Errors.Count == 0 && RegistryCommitted;
 
     public string Summary => AdapterDigest.Compute(new
@@ -209,7 +218,10 @@ public sealed record CompatibilityReport(
         ConversionCounts,
         Errors = Errors.Select(x => x.StableSummary),
         DeterminismDigest,
-        RegistryCommitted
+        RegistryCommitted,
+        ProfileId,
+        ProfileDigest,
+        CompatibilityVariant
     });
 }
 

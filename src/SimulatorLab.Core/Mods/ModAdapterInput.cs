@@ -85,7 +85,10 @@ public sealed record ModAdapterDocument(
     IReadOnlyList<string>? ResolvedDependencyIds = null,
     IReadOnlyList<AdapterObjectInput>? Objects = null,
     IReadOnlyList<AdapterResourceInput>? ResourceResults = null,
-    int? MaxObjects = null);
+    int? MaxObjects = null,
+    string? ProfileId = null,
+    string? ProfileDigest = null,
+    string? CompatibilityVariant = null);
 
 public sealed record AdapterParseResult(
     ModAdapterDocument? Document,

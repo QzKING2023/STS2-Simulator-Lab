@@ -127,7 +127,23 @@ public static class ModAdapterConverter
         "OnRewardGenerated", "OnEventOptionSelected"
     };
 
-    public static ConversionResult Convert(ModAdapterDocument document, ModDefinitionRegistry? registry = null)
+    public static ConversionResult Convert(ModAdapterDocument document, ModDefinitionRegistry? registry = null) =>
+        ConvertForTarget(document, ModAdapterConstants.TargetGameVersion, registry);
+
+    /// <summary>
+    /// Converts an adapter document against an explicit canonical-input target.
+    /// The historical overload above remains pinned to 0.111.0 for old
+    /// fixtures; re-adaptation must use a profile-bound target.
+    /// </summary>
+    public static ConversionResult ConvertForTarget(ModAdapterDocument document, string targetGameVersion, ModDefinitionRegistry? registry = null)
+        => ConvertCore(document, targetGameVersion, registry, null, null);
+
+    private static ConversionResult ConvertCore(
+        ModAdapterDocument document,
+        string targetGameVersion,
+        ModDefinitionRegistry? registry,
+        string? profileId,
+        string? profileDigest)
     {
         registry ??= new ModDefinitionRegistry();
         var errors = new List<AdapterErrorRecord>();
@@ -146,7 +162,7 @@ public static class ModAdapterConverter
         var hooks = new List<HookCapability>();
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
 
-        ValidateDocument(document, errors);
+        ValidateDocument(document, errors, targetGameVersion, profileId, profileDigest);
         ValidateDependencies(document, errors);
         var objectInputs = document.Objects ?? [];
         var maxObjects = document.MaxObjects ?? 256;
@@ -240,8 +256,24 @@ public static class ModAdapterConverter
             supported.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             unsupported.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             outputModel is null ? ConversionCounts.From(ModDefinitionSet.Empty(model.Package)) : ConversionCounts.From(outputModel),
-            errors, digest, committed);
+            errors, digest, committed)
+        {
+            ProfileId = profileId,
+            ProfileDigest = profileDigest,
+            CompatibilityVariant = document.CompatibilityVariant?.Trim() ?? targetGameVersion,
+        };
         return new(outputModel, report, errors);
+    }
+
+    public static ConversionResult ConvertForProfile(
+        ModAdapterDocument document,
+        CanonicalInputProfileV1 profile,
+        ModDefinitionRegistry? registry = null)
+    {
+        var profileErrors = profile.Validate();
+        if (profileErrors.Count > 0)
+            throw new ArgumentException(string.Join("; ", profileErrors), nameof(profile));
+        return ConvertCore(document, profile.TargetGameVersion, registry, profile.ProfileId, profile.ProfileDigest);
     }
 
     public static ConversionResult Convert(AdapterParseResult parsed, ModDefinitionRegistry? registry = null)
@@ -258,14 +290,37 @@ public static class ModAdapterConverter
     public static ConversionResult ConvertJson(string json, string path = "<fixture>", ModDefinitionRegistry? registry = null) =>
         Convert(ModAdapterDocumentParser.Parse(json, path), registry);
 
-    private static void ValidateDocument(ModAdapterDocument document, List<AdapterErrorRecord> errors)
+    private static void ValidateDocument(
+        ModAdapterDocument document,
+        List<AdapterErrorRecord> errors,
+        string targetGameVersion,
+        string? profileId,
+        string? profileDigest)
     {
+        if (!VersionPattern.IsMatch(targetGameVersion?.Trim() ?? ""))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/targetGameVersion",
+                "target game version is invalid"));
         if (string.IsNullOrWhiteSpace(document.ModId)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, null, "/modId", "modId is required"));
         if (string.IsNullOrWhiteSpace(document.DisplayName)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, document.ModId, "/displayName", "displayName is required"));
         if (string.IsNullOrWhiteSpace(document.Version)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, document.ModId, "/version", "version is required"));
         else if (!VersionPattern.IsMatch(document.Version.Trim().TrimStart('v', 'V'))) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidValue, document.ModId, "/version", "version is invalid"));
         if (string.IsNullOrWhiteSpace(document.TargetGameVersion)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, document.ModId, "/targetGameVersion", "targetGameVersion is required"));
-        else if (!string.Equals(document.TargetGameVersion.Trim(), ModAdapterConstants.TargetGameVersion, StringComparison.Ordinal)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/targetGameVersion", $"target must be exactly {ModAdapterConstants.TargetGameVersion}"));
+        else if (!string.Equals(document.TargetGameVersion.Trim(), targetGameVersion, StringComparison.Ordinal)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/targetGameVersion", $"target must be exactly {targetGameVersion}"));
+        if (profileId is not null && string.IsNullOrWhiteSpace(document.CompatibilityVariant))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/compatibilityVariant",
+                $"an exact compatibility variant is required for {targetGameVersion}"));
+        if (document.CompatibilityVariant is { } variant &&
+            !string.Equals(variant.Trim(), targetGameVersion, StringComparison.Ordinal))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/compatibilityVariant",
+                $"compatibility variant must be exactly {targetGameVersion}"));
+        if (document.ProfileId is { } inputProfileId && profileId is not null &&
+            !string.Equals(inputProfileId.Trim(), profileId, StringComparison.Ordinal))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, document.ModId, "/profileId",
+                "adapter profile id does not match the canonical input profile"));
+        if (document.ProfileDigest is { } inputProfileDigest && profileDigest is not null &&
+            !string.Equals(inputProfileDigest.Trim(), profileDigest, StringComparison.OrdinalIgnoreCase))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, document.ModId, "/profileDigest",
+                "adapter profile digest does not match the canonical input profile"));
         if (string.IsNullOrWhiteSpace(document.SourcePath)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, document.ModId, "/sourcePath", "sourcePath is required"));
         if (document.Files is null || document.Files.Count == 0) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingFile, document.ModId, "/files", "at least one adapter input file is required"));
         else foreach (var file in document.Files)

@@ -41,6 +41,8 @@ public sealed record ModCatalog(
     IReadOnlyList<ModSource> Sources, IReadOnlyList<ModManifest> Manifests, string InputHash,
     IReadOnlyList<ModCatalogError> Errors)
 {
+    public string SnapshotManifestSha256 { get; init; } = "";
+
     public string ModelSummary => JsonSerializer.Serialize(new { SnapshotId, TargetGameVersion, Sources = Sources.Select(x => new { x.WorkshopId, x.SourceDigest }), Manifests = Manifests.Select(x => new { x.ModId, x.Version, x.ManifestRelativePath, Dependencies = x.Dependencies.Select(d => new { d.ModId, d.MinimumVersion }), Variants = x.CompatibilityVariants.Select(v => new { v.TargetGameVersion, v.RelativeDirectory, Files = v.Files.Select(f => new { f.RelativePath, f.Length, f.Sha256 }) }) }), Errors = Errors.Select(e => new { e.Code, e.Path }) });
 }
 
@@ -53,13 +55,13 @@ public static class ModCatalogParser
     {
         var errors = new List<ModCatalogError>();
         if (!IsSafeVersion(targetGameVersion)) errors.Add(new(ModCatalogErrorCode.UnsupportedVersion, targetGameVersion, "target game version is invalid"));
-        if (!Directory.Exists(snapshotDirectory)) return Empty(snapshotDirectory, errors, new(ModCatalogErrorCode.MissingFile, snapshotDirectory, "snapshot directory is missing"));
-        if (!File.Exists(snapshotManifestPath)) return Empty(snapshotDirectory, errors, new(ModCatalogErrorCode.MissingFile, snapshotManifestPath, "snapshot manifest is missing"));
+        if (!Directory.Exists(snapshotDirectory)) return Empty(snapshotDirectory, targetGameVersion, errors, new(ModCatalogErrorCode.MissingFile, snapshotDirectory, "snapshot directory is missing"));
+        if (!File.Exists(snapshotManifestPath)) return Empty(snapshotDirectory, targetGameVersion, errors, new(ModCatalogErrorCode.MissingFile, snapshotManifestPath, "snapshot manifest is missing"));
 
         SnapshotDto? snapshot;
         try { snapshot = JsonSerializer.Deserialize<SnapshotDto>(File.ReadAllText(snapshotManifestPath), JsonOptions); }
-        catch (JsonException ex) { return Empty(snapshotDirectory, errors, new(ModCatalogErrorCode.InvalidFormat, snapshotManifestPath, ex.Message)); }
-        if (snapshot is null || snapshot.Items is null) return Empty(snapshotDirectory, errors, new(ModCatalogErrorCode.InvalidFormat, snapshotManifestPath, "snapshot manifest has no items"));
+        catch (JsonException ex) { return Empty(snapshotDirectory, targetGameVersion, errors, new(ModCatalogErrorCode.InvalidFormat, snapshotManifestPath, ex.Message)); }
+        if (snapshot is null || snapshot.Items is null) return Empty(snapshotDirectory, targetGameVersion, errors, new(ModCatalogErrorCode.InvalidFormat, snapshotManifestPath, "snapshot manifest has no items"));
 
         var sources = new List<ModSource>();
         var manifests = new List<ModManifest>();
@@ -97,7 +99,31 @@ public static class ModCatalogParser
         sources = sources.OrderBy(s => s.SnapshotRelativeRoot, StringComparer.Ordinal).ThenBy(s => s.WorkshopId, StringComparer.Ordinal).ToList();
         manifests = manifests.OrderBy(m => m.ManifestRelativePath, StringComparer.Ordinal).ThenBy(m => m.Source.WorkshopId, StringComparer.Ordinal).ThenBy(m => m.ModId, StringComparer.Ordinal).ToList();
         var inputHash = Digest(sources.SelectMany(s => s.Files.OrderBy(f => f.RelativePath, StringComparer.Ordinal).Select(f => $"{s.WorkshopId}/{f.RelativePath}\n{f.Length}\n{f.Sha256}")) .Concat(manifests.Select(m => $"manifest:{m.Source.WorkshopId}/{m.ManifestRelativePath}\n{m.ModId}\n{m.Version}")));
-        return new ModCatalog("mod-catalog/v1", snapshotId, snapshot.SnapshotContentSha256 ?? "", targetGameVersion, sources, manifests, inputHash, errors.OrderBy(e => e.Code).ThenBy(e => e.Path, StringComparer.Ordinal).ToList());
+        var catalog = new ModCatalog("mod-catalog/v1", snapshotId, snapshot.SnapshotContentSha256 ?? "", targetGameVersion, sources, manifests, inputHash, errors.OrderBy(e => e.Code).ThenBy(e => e.Path, StringComparer.Ordinal).ToList());
+        return catalog with { SnapshotManifestSha256 = FileDigest(snapshotManifestPath) };
+    }
+
+    /// <summary>
+    /// Parses a catalog against one canonical input profile. The profile
+    /// supplies the target game and snapshot identity, so callers cannot
+    /// accidentally parse a compatible directory for another game build.
+    /// </summary>
+    public static ModCatalog Parse(string snapshotDirectory, string snapshotManifestPath, CanonicalInputProfileV1 profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var profileErrors = profile.Validate();
+        if (profileErrors.Count > 0)
+            throw new ArgumentException(string.Join("; ", profileErrors), nameof(profile));
+
+        var catalog = Parse(snapshotDirectory, snapshotManifestPath, profile.TargetGameVersion);
+        var errors = catalog.Errors.ToList();
+        if (!string.Equals(catalog.SnapshotId, profile.SnapshotId, StringComparison.Ordinal))
+            errors.Add(new(ModCatalogErrorCode.InvalidValue, "/snapshotId", $"snapshot must be exactly {profile.SnapshotId}"));
+        if (!string.Equals(catalog.SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
+            errors.Add(new(ModCatalogErrorCode.InvalidValue, "/snapshotContentSha256", "snapshot content digest does not match the canonical profile"));
+        if (!string.Equals(catalog.SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
+            errors.Add(new(ModCatalogErrorCode.InvalidValue, "/snapshotManifestSha256", "snapshot manifest digest does not match the canonical profile"));
+        return catalog with { Errors = errors.OrderBy(e => e.Code).ThenBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Message, StringComparer.Ordinal).ToList() };
     }
 
     private static ModManifest? ParseManifest(JsonElement json, string path, ModSource source, IReadOnlyList<ModFileSummary> files, string target, string itemDir, List<ModCatalogError> errors)
@@ -134,13 +160,14 @@ public static class ModCatalogParser
         return result.OrderBy(v => v.TargetGameVersion, StringComparer.Ordinal).ThenBy(v => v.RelativeDirectory, StringComparer.Ordinal).ToList();
     }
 
-    private static ModCatalog Empty(string path, List<ModCatalogError> errors, ModCatalogError error) => new("mod-catalog/v1", Path.GetFileName(path), "", ModCatalogConstants.TargetGameVersion, [], [], "", errors.Append(error).ToList());
+    private static ModCatalog Empty(string path, string targetGameVersion, List<ModCatalogError> errors, ModCatalogError error) => new("mod-catalog/v1", Path.GetFileName(path), "", targetGameVersion, [], [], "", errors.Append(error).ToList());
     private static DateTimeOffset ParseDate(string? value) => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : DateTimeOffset.UnixEpoch;
     private static bool TryVersion(string raw, out string? normalized) { normalized = null; var s = raw.Trim().TrimStart('v', 'V'); if (!IsSafeVersion(s)) return false; normalized = s; return true; }
     private static bool IsSafeVersion(string s) => System.Text.RegularExpressions.Regex.IsMatch(s ?? "", "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$");
     private static bool SafeRelative(string p) => !string.IsNullOrWhiteSpace(p) && !Path.IsPathRooted(p) && p.Replace('\\', '/').Split('/').All(x => x is not ".." and not "");
     private static string Normalize(string? p) => (p ?? "").Replace('\\', '/').TrimStart('/');
     private static bool IsWithin(string root, string path) => Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    private static string FileDigest(string path) => File.Exists(path) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant() : "";
     private static string Digest(IEnumerable<string> rows) { using var sha = SHA256.Create(); var bytes = Encoding.UTF8.GetBytes(string.Join("\n", rows.OrderBy(x => x, StringComparer.Ordinal))); return Convert.ToHexString(sha.ComputeHash(bytes)).ToLowerInvariant(); }
 
     private sealed class SnapshotDto { public string? Schema { get; set; } public string? CapturedUtc { get; set; } public string? SnapshotDirectory { get; set; } public string? SnapshotContentSha256 { get; set; } public List<ItemDto>? Items { get; set; } }
