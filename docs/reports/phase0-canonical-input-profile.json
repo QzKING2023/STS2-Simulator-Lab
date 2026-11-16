@@ -1,0 +1,42 @@
+{
+  "schema": "canonical-input-profile/v1",
+  "profileId": "sts2-0.113.1-workshop-20261116-082333",
+  "profileDigest": "bbb769e85975199c81b162d6ddfe058047ad62bd89103d2070ff2a90003efa05",
+  "targetGameVersion": "0.113.1",
+  "gameCommit": "d09d48e5",
+  "mainAssemblyHash": 358281912,
+  "gameReleaseInfoSha256": "8157f563549c40a03ac60487954b3d3fd6c1177a089d0d4097105d525e776ae6",
+  "snapshotId": "workshop-snapshot-20261116-082333",
+  "snapshotContentSha256": "f2c14e17851f071d5fef66f4abfb89384a97419f6d7b8c53a9110dc194665b00",
+  "snapshotManifestSha256": "f771ed47b78ffa2a4aa19f5e20f905aabe7dd9c0f450a32175eb02d4066e0449",
+  "dependencyClosure": [
+    "ATA_IronClad",
+    "BaseLib",
+    "BaseLibCompatibilityHelper",
+    "CombatSolver",
+    "CrossVersionCompat",
+    "LieRenTVmod",
+    "MinionLib",
+    "MintySpire2",
+    "NecrobinderCardPortraits",
+    "NecrobinderOstyAnimMod",
+    "OrchisNecrobinderSkinMod",
+    "QuickRestart",
+    "RandomForeseer",
+    "RestSiteFondleCursorMod",
+    "STS2-RitsuLib",
+    "intentgraph2"
+  ],
+  "configuration": "public-beta;single-player;offline;phase-zero",
+  "seeds": [
+    "STS2-01131-PHASE0-PRIMARY",
+    "STS2-01131-PHASE0-REPEAT"
+  ],
+  "producers": {
+    "gameInput": "game-input/v0.113.1",
+    "snapshot": "workshop-snapshot/v1",
+    "worker": "mod-worker-run/v1",
+    "adapter": "native-run/v1",
+    "collector": "native-run-collector/v1"
+  }
+}

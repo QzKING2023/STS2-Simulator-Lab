@@ -1,0 +1,78 @@
+{
+  "schema": "sts2-simulator-lab/workshop-snapshot/v1",
+  "capturedUtc": "2026-11-16T08:23:34.129946Z",
+  "targetGameVersion": "0.113.1",
+  "steamAppId": "2868840",
+  "snapshotId": "workshop-snapshot-20261116-082333",
+  "snapshotManifestPath": "local-mods/workshop-snapshot-20261116-082333.manifest.json",
+  "snapshotManifestSha256": "f771ed47b78ffa2a4aa19f5e20f905aabe7dd9c0f450a32175eb02d4066e0449",
+  "snapshotContentSha256": "f2c14e17851f071d5fef66f4abfb89384a97419f6d7b8c53a9110dc194665b00",
+  "digestFormula": "SHA256(UTF8(sorted relativePath|length|sha256 lines with trailing LF))",
+  "itemCount": 13,
+  "fileCount": 109,
+  "totalBytes": 151572170,
+  "verification": {
+    "SourceAndSnapshotInventoryMatch": true,
+    "ComparedFields": [
+      "relativePath",
+      "length",
+      "sha256"
+    ],
+    "SourceRows": 109,
+    "SnapshotRows": 109
+  },
+  "dependencyClosure": {
+    "Resolved": [
+      "ATA_IronClad",
+      "BaseLib",
+      "BaseLibCompatibilityHelper",
+      "CombatSolver",
+      "CrossVersionCompat",
+      "LieRenTVmod",
+      "MinionLib",
+      "MintySpire2",
+      "NecrobinderCardPortraits",
+      "NecrobinderOstyAnimMod",
+      "OrchisNecrobinderSkinMod",
+      "QuickRestart",
+      "RandomForeseer",
+      "RestSiteFondleCursorMod",
+      "STS2-RitsuLib",
+      "intentgraph2"
+    ],
+    "Missing": [],
+    "Edges": [
+      {
+        "Source": "BaseLib",
+        "Target": "BaseLibCompatibilityHelper",
+        "MinimumVersion": "0.0.0"
+      },
+      {
+        "Source": "CombatSolver",
+        "Target": "STS2-RitsuLib",
+        "MinimumVersion": "0.6.11"
+      },
+      {
+        "Source": "MintySpire2",
+        "Target": "BaseLib",
+        "MinimumVersion": "3.4.5"
+      },
+      {
+        "Source": "QuickRestart",
+        "Target": "BaseLib",
+        "MinimumVersion": "3.4.5"
+      },
+      {
+        "Source": "RandomForeseer",
+        "Target": "STS2-RitsuLib",
+        "MinimumVersion": "0.4.9"
+      }
+    ]
+  },
+  "exactVariantStatus": {
+    "classification": "UNSUPPORTED",
+    "code": "SNAPSHOT-VARIANT-UNSUPPORTED",
+    "message": "No exact 0.113.1 compatibility directory is present in the captured packages.",
+    "evidence": "docs/reports/phase0-workshop-snapshot.md"
+  }
+}
