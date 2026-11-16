@@ -43,6 +43,10 @@ Optional solver snapshot directory holding solver-lock.json
 Optional foreseer snapshot directory holding input-lock.json
 (schema foreseer-source-reuse/v1).
 
+.PARAMETER CanonicalProfilePath
+Optional canonical-input-profile/v1 JSON. When supplied, the build and cache
+key are bound to the profile's target game identity and input lineage.
+
 .PARAMETER CaptureEvidence
 Off by default. When set, captures the full evidence package
 (source-snapshot/, compiled/, evidence-manifest.json with schema
@@ -64,7 +68,7 @@ Requires -Cleanup; applies the reviewed removals.
 Retention window in days for -Cleanup (default 14, UTC mtimes).
 
 .NOTES
-Script version: native-build-run/v3. Log format: native-build-run-log/v1.
+Script version: native-build-run/v4. Log format: native-build-run-log/v1.
 Storage policy: docs/NATIVE_BUILD_STORAGE_POLICY.md.
 #>
 
@@ -75,6 +79,7 @@ param(
     [string]$OutputRoot = '',
     [string]$SolverSnapshot = '',
     [string]$ForeseerSnapshot = '',
+    [string]$CanonicalProfilePath = '',
     [switch]$CaptureEvidence,
     [switch]$DryRun,
     [switch]$Cleanup,
@@ -83,7 +88,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$scriptVersion = 'native-build-run/v3'
+$scriptVersion = 'native-build-run/v4'
 $logFormat = 'native-build-run-log/v1'
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $nativeRoot = [IO.Path]::GetFullPath((Join-Path $labRoot '.build/native-build'))
@@ -433,10 +438,51 @@ $releasePath = Join-Path $gameRoot 'release_info.json'
 $releaseVersion = 'missing'
 $releaseCommit = 'missing'
 $gameAssemblySha256 = 'missing'
+$releaseMainAssemblyHash = $null
+$canonicalProfile = $null
+$profileId = ''
+$profileDigest = ''
+$profileTargetVersion = ''
+$profileGameCommit = ''
+$profileMainAssemblyHash = $null
+$profileReleaseInfoSha256 = ''
+$profileSnapshotId = ''
+$profileSnapshotContentSha256 = ''
+$profileSnapshotManifestSha256 = ''
+$script:profileLineage = $null
+
+if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
+    $profilePath = [IO.Path]::GetFullPath($CanonicalProfilePath)
+    if (!(Test-Path -LiteralPath $profilePath -PathType Leaf)) { throw "Canonical profile is missing: $profilePath" }
+    try { $canonicalProfile = Get-Content -LiteralPath $profilePath -Raw | ConvertFrom-Json }
+    catch { throw "Canonical profile is not valid JSON: $profilePath" }
+    if ([string]$canonicalProfile.schema -ne 'canonical-input-profile/v1') { throw 'Canonical profile schema is unsupported' }
+    foreach ($name in @('profileId','profileDigest','targetGameVersion','gameCommit','gameReleaseInfoSha256','snapshotId','snapshotContentSha256','snapshotManifestSha256')) {
+        if ([string]::IsNullOrWhiteSpace([string]$canonicalProfile.$name)) { throw "Canonical profile field is missing: $name" }
+    }
+    if ([string]$canonicalProfile.profileDigest -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Canonical profile digest is malformed' }
+    if ([int64]$canonicalProfile.mainAssemblyHash -le 0) { throw 'Canonical profile main assembly hash is missing' }
+    $profileId = [string]$canonicalProfile.profileId
+    $profileDigest = ([string]$canonicalProfile.profileDigest).ToLowerInvariant()
+    $profileTargetVersion = ([string]$canonicalProfile.targetGameVersion).TrimStart('v')
+    $profileGameCommit = [string]$canonicalProfile.gameCommit
+    $profileMainAssemblyHash = [int64]$canonicalProfile.mainAssemblyHash
+    $profileReleaseInfoSha256 = ([string]$canonicalProfile.gameReleaseInfoSha256).ToLowerInvariant()
+    $profileSnapshotId = [string]$canonicalProfile.snapshotId
+    $profileSnapshotContentSha256 = ([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant()
+    $profileSnapshotManifestSha256 = ([string]$canonicalProfile.snapshotManifestSha256).ToLowerInvariant()
+    $script:profileLineage = [ordered]@{
+        schema='canonical-profile-lineage/v1'; profileId=$profileId; profileDigest=$profileDigest
+        targetGameVersion=$profileTargetVersion; gameCommit=$profileGameCommit; mainAssemblyHash=$profileMainAssemblyHash
+        gameReleaseInfoSha256=$profileReleaseInfoSha256; snapshotId=$profileSnapshotId
+        snapshotContentSha256=$profileSnapshotContentSha256; snapshotManifestSha256=$profileSnapshotManifestSha256
+        producers=$canonicalProfile.producers
+    }
+}
 
 if (Test-Path -LiteralPath $gameAssemblyPath -PathType Leaf) {
     $gameAssemblySha256 = Get-FileSha256 -Path $gameAssemblyPath
-    if (!$DryRun -and $gameAssemblySha256 -ne $expectedGameAssemblySha256) {
+    if (!$DryRun -and $null -eq $canonicalProfile -and $gameAssemblySha256 -ne $expectedGameAssemblySha256) {
         throw 'Pinned game assembly mismatch'
     }
 }
@@ -448,8 +494,15 @@ if (Test-Path -LiteralPath $releasePath -PathType Leaf) {
     $release = Get-Content -LiteralPath $releasePath -Raw | ConvertFrom-Json
     $releaseVersion = [string]$release.version
     $releaseCommit = [string]$release.commit
-    if (!$DryRun -and ($releaseVersion -ne 'v0.111.0' -or $releaseCommit -ne '41cef1ea')) {
+    $releaseMainAssemblyHash = if ($null -ne $release.main_assembly_hash) { [int64]$release.main_assembly_hash } else { 0 }
+    if (!$DryRun -and $null -eq $canonicalProfile -and ($releaseVersion -ne 'v0.111.0' -or $releaseCommit -ne '41cef1ea')) {
         throw 'Pinned release mismatch'
+    }
+    if (!$DryRun -and $null -ne $canonicalProfile -and ($releaseVersion -ne ('v' + $profileTargetVersion) -or $releaseCommit -ne $profileGameCommit -or $releaseMainAssemblyHash -ne $profileMainAssemblyHash)) {
+        throw "Canonical profile release mismatch (observed=$releaseVersion/$releaseCommit/$releaseMainAssemblyHash expected=v$profileTargetVersion/$profileGameCommit/$profileMainAssemblyHash)"
+    }
+    if (!$DryRun -and $null -ne $canonicalProfile -and (Get-FileSha256 -Path $releasePath).ToLowerInvariant() -ne $profileReleaseInfoSha256) {
+        throw 'Canonical profile release_info.json digest mismatch'
     }
 }
 elseif (!$DryRun) {
@@ -541,7 +594,11 @@ $versionSummary = [ordered]@{
     foreseerVersion    = [string]$foreseerInfo.version
     gameVersion        = $releaseVersion
     gameCommit         = $releaseCommit
+    mainAssemblyHash   = $releaseMainAssemblyHash
     gameAssemblySha256 = $gameAssemblySha256
+    profileId          = $profileId
+    profileDigest      = $profileDigest
+    profileTargetVersion = $profileTargetVersion
 }
 $parametersSummary = [ordered]@{
     gamePath         = $gameRoot
@@ -579,7 +636,11 @@ $keyPayload = [ordered]@{
     foreseerLockSha256 = [string]$foreseerInfo.lockSha256
     gameRelease        = $releaseVersion
     gameCommit         = $releaseCommit
+    mainAssemblyHash   = $releaseMainAssemblyHash
     gameAssemblySha256 = $gameAssemblySha256
+    profileId          = $profileId
+    profileDigest      = $profileDigest
+    profileTargetVersion = $profileTargetVersion
     hostSource         = $relativeHostSource
 }
 $keyCanonical = $keyPayload | ConvertTo-Json -Depth 8 -Compress
@@ -731,6 +792,18 @@ function Write-FailureRecord {
     # file plus the single detailed log. The bulky regenerable bin/obj trees
     # are pruned by the caller; this record must survive them.
     $stderrLines = @($dotnetStderr)
+    $failureCode = switch ($Classification) {
+        'input-validation-failure' { 'NATIVE-BUILD-001' }
+        'cache-conflict' { 'NATIVE-BUILD-002' }
+        'cache-integrity-failure' { 'NATIVE-BUILD-003' }
+        'build-failure' { 'NATIVE-BUILD-004' }
+        'cleanup-failure' { 'NATIVE-BUILD-005' }
+        'metadata-write-failure' { 'NATIVE-BUILD-006' }
+        'publish-failure' { 'NATIVE-BUILD-007' }
+        'evidence-capture-failure' { 'NATIVE-BUILD-008' }
+        default { 'NATIVE-BUILD-999' }
+    }
+    $failureOutcome = if ($Classification -match 'environment|input-validation') { 'EnvironmentBlocked' } else { 'RuntimeFailure' }
     $failureRunManifest = [ordered]@{
         schema          = 'native-build-run/v2'
         runId           = [Guid]::NewGuid().ToString('N')
@@ -744,7 +817,19 @@ function Write-FailureRecord {
         cacheState      = $buildMode
         captureEvidence = [bool]$CaptureEvidence
         exitStatus      = 'failed'
-        failure         = [ordered]@{ classification = $Classification; phase = $failurePhase; message = $Message }
+        outcome         = $failureOutcome
+        stableErrorCode = $failureCode
+        failure         = [ordered]@{ classification = $Classification; errorCode = $failureCode; phase = $failurePhase; message = $Message; reproduction = [ordered]@{ gamePath=$gameRoot; hostSource=$hostRoot; canonicalProfilePath=$CanonicalProfilePath; outputRoot=$plannedOutput } }
+        profileLineage  = $script:profileLineage
+        failureEvidence = [ordered]@{
+            status = $failureOutcome
+            stableErrorCode = $failureCode
+            profileId = $profileId
+            profileDigest = $profileDigest
+            inputPath = if ($CanonicalProfilePath) { [IO.Path]::GetFullPath($CanonicalProfilePath) } else { $null }
+            manifestPath = 'run-manifest.json'
+            logPath = 'run.log'
+        }
         seed            = $seedRecord
         version         = $versionSummary
         parameters      = $parametersSummary
@@ -887,6 +972,19 @@ try {
     $payload = [ordered]@{
         schema             = 'native-build/v2'
         profile            = if ($null -ne $solverLock) { 'solver-gate/v1' } else { 'native-only/v1' }
+        profileLineage     = $script:profileLineage
+        canonicalProfile   = if ($null -ne $canonicalProfile) { [ordered]@{
+            schema = [string]$canonicalProfile.schema
+            profileId = $profileId
+            profileDigest = $profileDigest
+            targetGameVersion = $profileTargetVersion
+            gameCommit = $profileGameCommit
+            mainAssemblyHash = $profileMainAssemblyHash
+            gameReleaseInfoSha256 = $profileReleaseInfoSha256
+            snapshotId = $profileSnapshotId
+            snapshotContentSha256 = $profileSnapshotContentSha256
+            snapshotManifestSha256 = $profileSnapshotManifestSha256
+        } } else { $null }
         executable         = $assemblyName + '.dll'
         head               = $sourceRevision
         sourceRevision     = $sourceRevision
@@ -899,7 +997,7 @@ try {
         toolchain          = $toolchainVersion
         solverVersion      = [string]$solverInfo.version
         foreseerVersion    = [string]$foreseerInfo.version
-        game               = [ordered]@{ version = $releaseVersion; commit = $releaseCommit; sts2Sha256 = $gameAssemblySha256 }
+        game               = [ordered]@{ version = $releaseVersion; commit = $releaseCommit; mainAssemblyHash = $releaseMainAssemblyHash; releaseInfoSha256 = if (Test-Path -LiteralPath $releasePath -PathType Leaf) { Get-FileSha256 -Path $releasePath } else { 'missing' }; sts2Sha256 = $gameAssemblySha256 }
         captureEvidence    = [bool]$CaptureEvidence
         builtUtc           = [DateTime]::UtcNow.ToString('o')
     }
@@ -1125,6 +1223,7 @@ $runManifest = [ordered]@{
     captureEvidence = [bool]$CaptureEvidence
     exitStatus      = 'succeeded'
     buildId         = $buildId
+    profileLineage  = $script:profileLineage
     seed            = $seedRecord
     version         = $versionSummary
     parameters      = $parametersSummary

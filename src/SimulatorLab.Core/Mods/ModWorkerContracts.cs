@@ -21,7 +21,16 @@ public sealed record ModWorkerInput(
     IReadOnlyList<ModWorkerAccessAttempt>? AccessAttempts = null,
     IReadOnlyList<ModWorkerWriteAttempt>? WriteAttempts = null,
     string? RequestedDllPath = null,
-    string? RequestedPckPath = null);
+    string? RequestedPckPath = null,
+    string? CanonicalProfilePath = null,
+    string? ProfileId = null,
+    string? ProfileDigest = null,
+    string? SnapshotManifestSha256 = null,
+    IReadOnlyList<string>? DependencyClosure = null,
+    string? WorkerIdentity = null,
+    string? AdapterIdentity = null,
+    string? CollectorIdentity = null,
+    string? WriteRoot = null);
 
 public sealed record ModWorkerAccessAttempt(string? Operation = null, string? Path = null);
 public sealed record ModWorkerWriteAttempt(string? Operation = null, string? Path = null);
@@ -35,7 +44,8 @@ public enum ModWorkerErrorCode
     PathEscape,
     AccessBlocked,
     WriteBlocked,
-    RuntimeFailure
+    RuntimeFailure,
+    EnvironmentBlocked
 }
 
 public sealed record ModWorkerError(
@@ -54,6 +64,7 @@ public sealed record ModWorkerError(
         ModWorkerErrorCode.AccessBlocked => "MOD-W006",
         ModWorkerErrorCode.WriteBlocked => "MOD-W007",
         ModWorkerErrorCode.RuntimeFailure => "MOD-W008",
+        ModWorkerErrorCode.EnvironmentBlocked => "MOD-W009",
         _ => "MOD-W999"
     };
 
@@ -110,6 +121,31 @@ public sealed record ModWorkerIsolationEvidence(
     int TemporaryFileCount,
     bool AssemblyLoadContextUnloaded);
 
+public sealed record ModWorkerProfileLineageV1(
+    string ProfileId,
+    string ProfileDigest,
+    string TargetGameVersion,
+    string GameCommit,
+    long MainAssemblyHash,
+    string SnapshotId,
+    string SnapshotContentSha256,
+    string SnapshotManifestSha256,
+    IReadOnlyList<string> DependencyClosure,
+    string Worker,
+    string Adapter,
+    string Collector)
+{
+    public string Schema { get; init; } = "canonical-profile-lineage/v1";
+}
+
+public sealed record ModWorkerFailureEvidenceV1(
+    string Status,
+    string StableErrorCode,
+    string InputDigest,
+    string InputPath,
+    string RunManifestPath,
+    string InputSummaryPath);
+
 public sealed record ModWorkerRunManifest(
     string Schema,
     string RunId,
@@ -131,7 +167,21 @@ public sealed record ModWorkerRunManifest(
     ModWorkerDiscoverySummary? Discovery,
     ModWorkerIsolationEvidence Isolation,
     IReadOnlyList<ModWorkerError> Errors,
-    IReadOnlyList<string> Outputs);
+    IReadOnlyList<string> Outputs)
+{
+    public string? ProfileId { get; init; }
+    public string? ProfileDigest { get; init; }
+    public string? SnapshotManifestSha256 { get; init; }
+    public IReadOnlyList<string> DependencyClosure { get; init; } = [];
+    public string WorkerIdentity { get; init; } = "mod-worker-run/v1";
+    public string AdapterIdentity { get; init; } = "native-run/v1";
+    public string CollectorIdentity { get; init; } = "mod-worker-discovery/v1";
+    public string Outcome { get; init; } = "RuntimeFailure";
+    public string? StableErrorCode { get; init; }
+    public ModWorkerProfileLineageV1? ProfileLineage { get; init; }
+    public string InputPath { get; init; } = "";
+    public ModWorkerFailureEvidenceV1? FailureEvidence { get; init; }
+}
 
 public static class ModWorkerJson
 {

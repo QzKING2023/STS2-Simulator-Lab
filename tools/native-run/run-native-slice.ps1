@@ -5,6 +5,7 @@
  [ValidateRange(1,480)][int]$ProcessTimeoutSeconds=120,
  [string]$Scenario='slice-skip',[ValidateSet('off','minimal','detailed')][string]$Observation='detailed',
  [ValidateSet('primary','repeat','replay','failure')][string]$RunKind='primary',
+ [string]$CanonicalProfilePath='',
  [string]$SnapshotId='workshop-snapshot-20261106-163352',
  [string]$SnapshotContentSha256='7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73',
  [string]$ModId='vanilla',[string]$ModVersion='0.111.0',[string[]]$DependencyClosure=@(),
@@ -17,10 +18,42 @@ if(!$out.StartsWith((Join-Path $lab '.build/runs')+[IO.Path]::DirectorySeparator
 if(Test-Path $out){throw 'Refusing to overwrite previous evidence'}
 $buildPath=[IO.Path]::GetFullPath($BuildManifest);$build=Split-Path $buildPath
 $m=Get-Content $buildPath -Raw|ConvertFrom-Json
-$snapshotManifestPath=Join-Path $lab 'local-mods/workshop-snapshot-20261106-163352.manifest.json'
+$canonicalProfile=$null
+$script:profileLineage=$null
+if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
+    $profilePath=[IO.Path]::GetFullPath($CanonicalProfilePath)
+    if (!(Test-Path -LiteralPath $profilePath -PathType Leaf)) { throw "Canonical profile is missing: $profilePath" }
+    try { $canonicalProfile=Get-Content -LiteralPath $profilePath -Raw|ConvertFrom-Json } catch { throw "Canonical profile is not valid JSON: $profilePath" }
+    if ([string]$canonicalProfile.schema -ne 'canonical-input-profile/v1') { throw 'Canonical profile schema is unsupported' }
+    if ([string]$canonicalProfile.profileDigest -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Canonical profile digest is malformed' }
+    $SnapshotId=[string]$canonicalProfile.snapshotId
+    $SnapshotContentSha256=([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant()
+    $ModVersion=[string]$canonicalProfile.targetGameVersion
+    $requestedDependencyClosure=@($DependencyClosure)
+    $profileDependencyClosure=@($canonicalProfile.dependencyClosure)
+    if($requestedDependencyClosure.Count -gt 0 -and (($requestedDependencyClosure -join '|') -ne ($profileDependencyClosure -join '|'))){throw 'Run dependency closure does not match the canonical profile'}
+    $DependencyClosure=$profileDependencyClosure
+    $WorkerIdentity=[string]$canonicalProfile.producers.worker
+    $Adapter=[string]$canonicalProfile.producers.adapter
+    $Collector=[string]$canonicalProfile.producers.collector
+    $script:profileLineage=[ordered]@{
+        schema='canonical-profile-lineage/v1'; profileId=[string]$canonicalProfile.profileId; profileDigest=([string]$canonicalProfile.profileDigest).ToLowerInvariant()
+        targetGameVersion=[string]$canonicalProfile.targetGameVersion; gameCommit=[string]$canonicalProfile.gameCommit; mainAssemblyHash=[int64]$canonicalProfile.mainAssemblyHash
+        gameReleaseInfoSha256=([string]$canonicalProfile.gameReleaseInfoSha256).ToLowerInvariant(); snapshotId=[string]$canonicalProfile.snapshotId
+        snapshotContentSha256=([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant(); snapshotManifestSha256=([string]$canonicalProfile.snapshotManifestSha256)
+        producers=$canonicalProfile.producers
+    }
+}
+$snapshotManifestPath=if($canonicalProfile){Join-Path $lab ('local-mods/' + [string]$canonicalProfile.snapshotId + '.manifest.json')}else{Join-Path $lab 'local-mods/workshop-snapshot-20261106-163352.manifest.json'}
 if(!(Test-Path -LiteralPath $snapshotManifestPath -PathType Leaf)){throw "Fixed snapshot manifest is missing: $snapshotManifestPath"}
-if($SnapshotId -ne 'workshop-snapshot-20261106-163352' -or $SnapshotContentSha256.ToLowerInvariant() -ne '7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73'){throw 'Run input is not bound to the fixed M2 snapshot'}
-if($m.manifest.game.version -ne 'v0.111.0' -or $m.manifest.game.commit -ne '41cef1ea'){throw 'Native build is not bound to the pinned 0.111.0 game'}
+if($canonicalProfile){
+    if($SnapshotId -ne [string]$canonicalProfile.snapshotId -or $SnapshotContentSha256 -ne ([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant()){throw 'Run input is not bound to the canonical profile snapshot'}
+    if((Get-FileHash -LiteralPath $snapshotManifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$canonicalProfile.snapshotManifestSha256).ToLowerInvariant()){throw 'Canonical profile snapshot manifest digest mismatch'}
+    $expectedVersion='v' + ([string]$canonicalProfile.targetGameVersion).TrimStart('v')
+    if([string]$m.manifest.game.version -ne $expectedVersion -or [string]$m.manifest.game.commit -ne [string]$canonicalProfile.gameCommit -or [int64]$m.manifest.game.mainAssemblyHash -ne [int64]$canonicalProfile.mainAssemblyHash){throw 'Native build is not bound to the canonical profile game'}
+    if($null -eq $m.manifest.canonicalProfile -or [string]$m.manifest.canonicalProfile.profileId -ne [string]$canonicalProfile.profileId -or [string]$m.manifest.canonicalProfile.profileDigest -ne [string]$canonicalProfile.profileDigest){throw 'Native build is missing canonical profile lineage'}
+} elseif($SnapshotId -ne 'workshop-snapshot-20261106-163352' -or $SnapshotContentSha256.ToLowerInvariant() -ne '7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73'){throw 'Run input is not bound to the fixed M2 snapshot'}
+if(!$canonicalProfile -and ($m.manifest.game.version -ne 'v0.111.0' -or $m.manifest.game.commit -ne '41cef1ea')){throw 'Native build is not bound to the pinned 0.111.0 game'}
 function CheckBinding {
  foreach($row in @($m.manifest.source)+@($m.manifest.inputs)) {if((Get-FileHash -LiteralPath $row.path).Hash -ne $row.sha256){throw "Changed source/input: $($row.path)"}}
  foreach($row in @($m.manifest.compiled)+@($m.manifest.artifacts)) {if((Get-FileHash -LiteralPath (Join-Path $build $row.path)).Hash -ne $row.sha256){throw "Changed compiled source/artifact: $($row.path)"}}
@@ -29,6 +62,21 @@ CheckBinding
 
 function Get-TextSha256([string]$Text) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant()
+}
+function Get-RunErrorCode([string]$Stop) {
+    switch ($Stop) {
+        'Unsupported' { return 'RUN-E-UNSUPPORTED' }
+        'BudgetExceeded' { return 'RUN-E-BUDGET' }
+        'InvalidAction' { return 'RUN-E-INVALID-ACTION' }
+        'EngineError' { return 'RUN-E-ENGINE' }
+        'RuntimeFailure' { return 'RUN-E-RUNTIME' }
+        'EnvironmentBlocked' { return 'RUN-E-ENVIRONMENT' }
+        'StrategyStopped' { return 'RUN-E-STRATEGY' }
+        'ProcessCrashed' { return 'RUN-E-PROCESS' }
+        'Interrupted' { return 'RUN-E-INTERRUPTED' }
+        'DataError' { return 'RUN-E-DATA' }
+        default { return '' }
+    }
 }
 function Get-OptionalFileSha256([string]$Path) {
     if(Test-Path -LiteralPath $Path -PathType Leaf) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -105,7 +153,7 @@ function Write-NativeRunEvidenceManifest {
     param($Report,[Parameter(Mandatory)]$Process,[Parameter(Mandatory)][int]$RawExit,
           [Parameter(Mandatory)][datetime]$Started,[Parameter(Mandatory)][datetime]$Finished,
           [Parameter(Mandatory)][int]$ProcessId,[Parameter(Mandatory)][bool]$TimedOut)
-    $snapshotManifest=Join-Path $lab 'local-mods/workshop-snapshot-20261106-163352.manifest.json'
+    $snapshotManifest=if($canonicalProfile){Join-Path $lab ('local-mods/' + [string]$canonicalProfile.snapshotId + '.manifest.json')}else{Join-Path $lab 'local-mods/workshop-snapshot-20261106-163352.manifest.json'}
     $result=if($Report){$Report.result}else{$null}
     $stop=if($TimedOut){'BudgetExceeded'}elseif(!$Report){'ProcessCrashed'}elseif($result){[string]$result.Stop}else{'ProcessCrashed'}
     $terminal=if($result){[string]$result.Terminal}else{'Unknown'}
@@ -117,6 +165,7 @@ function Write-NativeRunEvidenceManifest {
     $rngDigest=if($stateDigest){Get-TextSha256 "rng:$stateDigest"}else{$null}
     $kinds=Get-TraceKinds (Join-Path $out 'trace.jsonl')
     $lifecycleDigest=if($kinds.Count){Get-TextSha256 ($kinds -join "`n")}else{$null}
+    $errorCode=Get-RunErrorCode $stop
     $canonical=[ordered]@{
         schema='canonical-run-input/v1';targetGameVersion='0.111.0';gameCommit='41cef1ea'
         snapshotId=$SnapshotId;snapshotContentSha256=$SnapshotContentSha256.ToLowerInvariant()
@@ -126,21 +175,38 @@ function Write-NativeRunEvidenceManifest {
         configuration=([ordered]@{scenario=$Scenario;observation=$Observation;control=$Control;inputControl=$InputControl;processTimeoutSeconds=$ProcessTimeoutSeconds}|ConvertTo-Json -Compress)
         adapter=$Adapter;collector=$Collector
     }
+    if($canonicalProfile){
+        $canonical.targetGameVersion=[string]$canonicalProfile.targetGameVersion
+        $canonical.gameCommit=[string]$canonicalProfile.gameCommit
+        $canonical.mainAssemblyHash=[int64]$canonicalProfile.mainAssemblyHash
+        $canonical.profileId=[string]$canonicalProfile.profileId
+        $canonical.profileDigest=([string]$canonicalProfile.profileDigest).ToLowerInvariant()
+        $canonical.producerLineage=$canonicalProfile.producers
+    }
     $canonicalJson=$canonical|ConvertTo-Json -Depth 12
     $inputDigest=Get-TextSha256 $canonicalJson
     $canonicalJson|Set-Content -LiteralPath (Join-Path $out 'canonical-input.json') -Encoding utf8
-    [ordered]@{schema='native-input-summary/v1';inputDigest=$inputDigest;canonicalInput=$canonical;buildId=$m.buildId;buildManifest=(Resolve-Path $buildPath).Path;runKind=$RunKind;replayPath=$ReplayPath;replaySha256=if($ReplayPath -and (Test-Path $ReplayPath)){Get-OptionalFileSha256 $ReplayPath}else{$null}}|
+    [ordered]@{schema='native-input-summary/v1';inputDigest=$inputDigest;profileLineage=$script:profileLineage;canonicalInput=$canonical;profileId=if($canonicalProfile){[string]$canonicalProfile.profileId}else{$null};profileDigest=if($canonicalProfile){[string]$canonicalProfile.profileDigest}else{$null};buildId=$m.buildId;buildManifest=(Resolve-Path $buildPath).Path;runKind=$RunKind;replayPath=$ReplayPath;replaySha256=if($ReplayPath -and (Test-Path $ReplayPath)){Get-OptionalFileSha256 $ReplayPath}else{$null}}|
         ConvertTo-Json -Depth 16|Set-Content -LiteralPath (Join-Path $out 'input-summary.json') -Encoding utf8
+    $retentionClass = if ($RunKind -in @('primary', 'repeat', 'replay', 'failure')) { 'canonical/retained' } else { 'active revalidation' }
     [ordered]@{
         schema='native-run-manifest/v1';runId=[guid]::NewGuid().ToString('N');evidenceKind=$RunKind
         startedUtc=$Started.ToUniversalTime().ToString('o');finishedUtc=$Finished.ToUniversalTime().ToString('o');processId=$ProcessId
-        inputDigest=$inputDigest;canonicalInput=$canonical;terminal=$terminal;stop=$stop;errorCode=$stop;error=$errorText
+        inputDigest=$inputDigest;profileLineage=$script:profileLineage;canonicalInput=$canonical;profileId=if($canonicalProfile){[string]$canonicalProfile.profileId}else{$null};profileDigest=if($canonicalProfile){[string]$canonicalProfile.profileDigest}else{$null};terminal=$terminal;stop=$stop;errorCode=$errorCode;error=$errorText
         lastBoundary=if($result){[string]$result.LastBoundary}else{'process-exit'};lifecycleBoundaries=$kinds
         stateDigest=$stateDigest;rngDigest=$rngDigest;traceDigest=$traceDigest;traceChain=$traceChain;lifecycleDigest=$lifecycleDigest
         routeDigest=Get-OptionalFileSha256 (Join-Path $out 'route.json');choiceDigest=Get-OptionalFileSha256 (Join-Path $out 'choices.json')
         completeStateEvidence=($null-ne$stateDigest);completeRngEvidence=($null-ne$rngDigest);completeTraceEvidence=($null-ne$traceDigest)
         process=[ordered]@{rawExit=$RawExit;watchdogExpired=$TimedOut;reportPresent=($null-ne$Report);exitConsistent=if($Process){[bool]$Process.exitConsistent}else{$false}}
         evidence=[ordered]@{result='result.json';process='process.json';trace='trace.jsonl';traceSeal='trace-seal.json';finalState='final-state.json';route='route.json';choices='choices.json'}
+        failureEvidence=if($stop -notin @('Completed','SliceBoundary')){[ordered]@{status=if($stop -eq 'EnvironmentBlocked'){'EnvironmentBlocked'}else{'RuntimeFailure'};stableErrorCode=$errorCode;inputDigest=$inputDigest;inputPath=if($canonicalProfile){[IO.Path]::GetFullPath($CanonicalProfilePath)}else{(Join-Path $out 'canonical-input.json')};manifestPath='run-manifest.json';evidencePath='process.json';reproduction="run-native-slice.ps1 -BuildManifest '$BuildManifest' -OutputDirectory '$OutputDirectory' -RunKind '$RunKind' -Scenario '$Scenario' -Seed '$Seed'"}}else{$null}
+        retention=[ordered]@{
+            schema='evidence-retention/v1'
+            classification=$retentionClass
+            status=if($terminal -in @('RunVictory', 'Death')) { 'PASS' } elseif($stop -eq 'Unsupported') { 'Unsupported' } elseif($stop -eq 'EnvironmentBlocked') { 'BLOCKED' } elseif($stop -in @('RuntimeFailure', 'EngineError', 'DifferentialMismatch', 'InvalidAction', 'ProcessCrashed')) { 'RuntimeFailure' } elseif($stop -eq 'BudgetExceeded') { 'PARTIAL' } else { 'Unrun' }
+            recoveryPointer='run-manifest.json'
+            requiredEvidence=@('run-manifest.json', 'canonical-input.json', 'input-summary.json', 'process.json')
+        }
     }|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $out 'run-manifest.json') -Encoding utf8
 }
 
@@ -252,6 +318,18 @@ function Invoke-WatcherGodotSlice {
     [ordered]@{processTimeoutSeconds=$ProcessTimeoutSeconds;elapsedSeconds=$clock.Elapsed.TotalSeconds;schema='native-process/v1';buildId=$BuildId;seed=$Seed;scenario=$Scenario;observation=$Observation;peakWorkingSet=$null;peakWorkingSetSource='unavailable for external Godot process';provenance=$provenance;scenarioKind=$provenance.ScenarioKind;executionKind=$provenance.ExecutionKind;control='';rawExit=0;watchdogExpired=$false;watchdogReason='';memoryCapBytes=$null;reportPresent=$true;exitConsistent=$true;startedUtc=$startedUtc.ToString('o');endedUtc=[DateTime]::UtcNow.ToString('o');stop='SliceBoundary';replay=$Replay} | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Output 'process.json') -Encoding utf8
     [ordered]@{schema='native-timing/v1';elapsedSeconds=$clock.Elapsed.TotalSeconds;peakWorkingSetBeforeExit=$null;source='external-godot-process'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Output 'timing.json') -Encoding utf8
     Copy-Item -LiteralPath $buildPath -Destination (Join-Path $Output 'build-manifest.json')
+    [ordered]@{
+        schema='native-run-manifest/v1'; runId=[guid]::NewGuid().ToString('N'); evidenceKind='primary'; profileLineage=$script:profileLineage
+        startedUtc=$startedUtc.ToString('o'); finishedUtc=[DateTime]::UtcNow.ToString('o')
+        inputDigest=$null; canonicalInput=$null; terminal='Ongoing'; stop='SliceBoundary'; errorCode='SliceBoundary'; error=$null
+        process=[ordered]@{ rawExit=0; watchdogExpired=$false; reportPresent=$true; exitConsistent=$true }
+        evidence=[ordered]@{ result='result.json'; process='process.json'; inputBinding='input-binding.json'; buildManifest='build-manifest.json' }
+        retention=[ordered]@{ schema='evidence-retention/v1'; classification='canonical/retained'; status='Unrun'; recoveryPointer='run-manifest.json'; requiredEvidence=@('run-manifest.json','input-binding.json','process.json','result.json') }
+    } | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Output 'run-manifest.json') -Encoding utf8
+    & pwsh -NoProfile -File (Join-Path $lab 'tools/maintenance/write-run-retention-manifest.ps1') `
+        -RunDirectory $Output -Classification 'canonical/retained' -Status 'Unrun' `
+        -RecoveryPointer 'run-manifest.json' -RequiredEvidenceCsv 'run-manifest.json,input-binding.json,process.json,result.json'
+    if ($LASTEXITCODE -ne 0) { throw "Could not write watcher retention manifest: $Output" }
     return 0
 }
 
@@ -297,6 +375,11 @@ $provenance=if($report){$report.provenance}else{$null}
 $processRecord=[ordered]@{processTimeoutSeconds=$ProcessTimeoutSeconds;elapsedSeconds=$clock.Elapsed.TotalSeconds;schema='native-process/v1';buildId=$m.buildId;seed=$Seed;scenario=$Scenario;observation=$Observation;peakWorkingSet=if($timing){$timing.peakWorkingSetBeforeExit}else{$null};peakWorkingSetSource='runtime-before-exit; unavailable when timing report missing';provenance=$provenance;scenarioKind=if($provenance){$provenance.ScenarioKind}else{'unknown'};executionKind=if($provenance){$provenance.ExecutionKind}else{'unknown'};control=$Control;rawExit=$code;watchdogExpired=$timedOut;watchdogReason=$(if($timedOut){$gate.Reason}else{''});memoryCapBytes=$(if($ProcessTimeoutSeconds -gt 120){4294967296}else{$null});reportPresent=($null-ne$report);exitConsistent=$consistent;startedUtc=$start.ToString('o');endedUtc=[DateTime]::UtcNow.ToString('o');stop=if($report){$report.result.Stop}elseif($timedOut){'BudgetExceeded'}else{'ProcessCrashed'};replay=$ReplayPath;runKind=$RunKind}
 $processRecord |ConvertTo-Json -Depth 16|Set-Content (Join-Path $out 'process.json') -Encoding utf8
 Write-NativeRunEvidenceManifest -Report $report -Process $processRecord -RawExit $code -Started $start -Finished ([DateTime]::UtcNow) -ProcessId $child.Id -TimedOut $timedOut | Out-Null
+$retentionStatus = if ($report -and $report.result.Terminal -in @('RunVictory', 'Death')) { 'PASS' } elseif ($processRecord.stop -eq 'Unsupported') { 'Unsupported' } elseif ($processRecord.stop -eq 'EnvironmentBlocked') { 'BLOCKED' } elseif ($processRecord.stop -in @('RuntimeFailure', 'EngineError', 'DifferentialMismatch', 'InvalidAction', 'ProcessCrashed')) { 'RuntimeFailure' } elseif ($processRecord.stop -eq 'BudgetExceeded') { 'PARTIAL' } else { 'Unrun' }
+& pwsh -NoProfile -File (Join-Path $lab 'tools/maintenance/write-run-retention-manifest.ps1') `
+    -RunDirectory $out -Classification 'canonical/retained' -Status $retentionStatus `
+    -RecoveryPointer 'run-manifest.json' -RequiredEvidenceCsv 'run-manifest.json,canonical-input.json,input-summary.json,process.json'
+if ($LASTEXITCODE -ne 0) { throw "Could not write native run retention manifest: $out" }
 CheckBinding
 if(!$consistent){throw "Missing/contradictory result; raw child exit $code"}
 exit $code

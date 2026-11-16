@@ -121,6 +121,37 @@ Check("canonical input profile validates", profile.Validate().Count == 0);
 Check("canonical input profile digest is stable", CanonicalInputProfileV1.FromJson(profile.ToJson()).ComputeDigest() == profile.ProfileDigest);
 var profileRun = CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "LAB_PROFILE_01", "SimulatorLab.NativeRun", profile.Configuration, "native-run/v1", "native-run-collector/v1");
 Check("profile-bound canonical run accepts 0.113.1", profileRun.Validate().Count == 0 && profileRun.TargetGameVersion == "0.113.1" && profileRun.ProfileId == profile.ProfileId);
+var profileLineage = RunEvidenceLineageV1.From(profileRun);
+Check("profile lineage copies canonical build and producer identity", profileLineage.Validate(profileRun).Count == 0 && profileLineage.MainAssemblyHash == profile.MainAssemblyHash && profileLineage.ProducerLineage.Equals(profile.Producers));
+var profileManifest = new RunManifestV1
+{
+    RunId = "profile-fixture",
+    EvidenceKind = RunEvidenceKindV1.Primary,
+    StartedUtc = DateTimeOffset.UtcNow,
+    FinishedUtc = DateTimeOffset.UtcNow,
+    ProcessId = Environment.ProcessId,
+    CanonicalInput = profileRun,
+    ProfileLineage = profileLineage,
+    Terminal = NativeRunTerminal.Ongoing,
+    Stop = NativeRunStop.SliceBoundary,
+    Error = "controlled fixture",
+    CompleteStateEvidence = true,
+    CompleteRngEvidence = true,
+    CompleteTraceEvidence = true,
+};
+Check("profile-bound manifest requires and validates lineage", profileManifest.Validate(profile).Count == 0);
+Check("profile-bound manifest rejects missing lineage", (profileManifest with { ProfileLineage = null }).Validate(profile).Any(x => x.Contains("profile lineage", StringComparison.OrdinalIgnoreCase)));
+var historicalManifest = profileManifest with
+{
+    CanonicalInput = new CanonicalRunInputV1
+    {
+        TargetGameVersion = "0.111.0", GameCommit = GameBuildPin.Commit, MainAssemblyHash = GameBuildPin.MainAssemblyHash,
+        SnapshotId = "historical-snapshot", SnapshotContentSha256 = new string('a', 64), SnapshotManifestSha256 = new string('b', 64),
+        ModId = "vanilla", ModVersion = "0.111.0", Seed = "historical-seed", WorkerIdentity = "historical-worker", Configuration = "historical", Collector = "historical-collector"
+    },
+    ProfileLineage = null,
+};
+Check("historical manifest remains unbound to current profile", historicalManifest.Validate().Count == 0 && historicalManifest.Validate(profile).Any(x => x.Contains("profile ID", StringComparison.OrdinalIgnoreCase)));
 Check("profile digest mismatch is rejected", (profile with { TargetGameVersion = "0.113.0" }).Validate().Any(x => x.Contains("digest", StringComparison.OrdinalIgnoreCase)));
 Check("profile source mutation changes digest", (profile with { TargetGameVersion = "0.113.0" }).ComputeDigest() != profile.ProfileDigest);
 Check("profile seed mismatch is rejected", RejectsArgument(() => CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "UNKNOWN-SEED", "SimulatorLab.NativeRun", profile.Configuration, "native-run/v1", "native-run-collector/v1")));
@@ -135,6 +166,21 @@ var realCatalog = ModCatalogParser.Parse(realSnapshotRoot, realSnapshotManifest,
 Check("real profile catalog binds target and snapshot", realCatalog.TargetGameVersion == realProfile.TargetGameVersion && realCatalog.SnapshotId == realProfile.SnapshotId && realCatalog.SnapshotContentSha256 == realProfile.SnapshotContentSha256 && realCatalog.Errors.All(e => e.Code is not ModCatalogErrorCode.InvalidValue));
 var realResolution = DependencyResolver.Resolve(realCatalog, ["Watcher"], realProfile);
 Check("real profile resolver retains lineage", realResolution.ProfileId == realProfile.ProfileId && realResolution.ProfileDigest == realProfile.ProfileDigest && realResolution.SnapshotManifestSha256 == realProfile.SnapshotManifestSha256 && realResolution.TargetGameVersion == realProfile.TargetGameVersion);
+var realFoundationIds = new[] { "BaseLib", "BaseLibCompatibilityHelper", "STS2-RitsuLib", "MinionLib", "CombatSolver", "RandomForeseer" };
+var realFoundationResolution = DependencyResolver.Resolve(realCatalog, realFoundationIds, realProfile);
+Check("real profile foundation closure has no missing dependencies", realFoundationIds.All(realFoundationResolution.DependencyClosure.Contains) && realFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
+Check("real profile reports RitsuLib exact variant gap", realFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion && d.Message.Contains("0.113.1", StringComparison.Ordinal)));
+Check("real profile reports RandomForeseer exact variant gap", realFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion && d.Message.Contains("0.113.1", StringComparison.Ordinal)));
+Check("real profile does not promote unsupported exact variants", !realFoundationResolution.IsSuccess && realFoundationResolution.SelectedVariants.All(v => v.TargetGameVersion == realProfile.TargetGameVersion));
+var currentProfilePath = Path.Combine("docs", "reports", "phase0-canonical-input-profile-01131-current.json");
+var currentProfile = CanonicalInputProfileV1.FromJson(File.ReadAllText(currentProfilePath));
+var currentSnapshotRoot = Path.Combine("local-mods", currentProfile.SnapshotId);
+var currentSnapshotManifest = currentSnapshotRoot + ".manifest.json";
+var currentCatalog = ModCatalogParser.Parse(currentSnapshotRoot, currentSnapshotManifest, currentProfile);
+Check("current 0.113.1 profile validates", currentProfile.Validate().Count == 0 && currentCatalog.Errors.Count == 0 && currentCatalog.Manifests.Any(m => m.ModId == "P3MakotoMod"));
+var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), currentProfile);
+Check("current profile closure includes P3MakotoMod without missing dependencies", currentFoundationResolution.DependencyClosure.Contains("P3MakotoMod") && currentFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
+Check("current profile keeps exact variant gaps explicit", currentFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && currentFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
 var mismatchedRun = realProfileRun with { TargetGameVersion = "0.113.0" };
 Check("canonical input target mismatch is rejected", mismatchedRun.Validate(realProfile).Any(x => x.Contains("target game version", StringComparison.OrdinalIgnoreCase)));
 var mismatchedSeedRun = realProfileRun with { Seed = "UNDECLARED-SEED" };

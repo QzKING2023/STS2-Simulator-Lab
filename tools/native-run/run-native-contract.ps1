@@ -4,6 +4,7 @@ param(
     [string]$Seed = 'LAB_M2_1_BASELINE_01',
     [string]$Scenario = 'natural-death',
     [ValidateRange(1,480)][int]$ProcessTimeoutSeconds = 120,
+    [string]$CanonicalProfilePath = '',
     [string]$SnapshotId = 'workshop-snapshot-20261106-163352',
     [string]$SnapshotContentSha256 = '7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73',
     [string]$ModId = 'vanilla',
@@ -27,6 +28,7 @@ function Invoke-Case {
     param([string]$Name,[string]$Kind,[string]$Control = '',[string]$Replay = '')
     $out = Join-Path $root $Name
     $args = @('-NoProfile','-File',$slice,'-BuildManifest',$manifest,'-OutputDirectory',$out,'-Seed',$Seed,'-Scenario',$Scenario,'-RunKind',$Kind,'-ProcessTimeoutSeconds',$ProcessTimeoutSeconds,'-SnapshotId',$SnapshotId,'-SnapshotContentSha256',$SnapshotContentSha256,'-ModId',$ModId,'-ModVersion',$ModVersion,'-WorkerIdentity',$WorkerIdentity,'-Adapter',$Adapter,'-Collector',$Collector)
+    if ($CanonicalProfilePath) { $args += '-CanonicalProfilePath'; $args += [IO.Path]::GetFullPath($CanonicalProfilePath) }
     if ($DependencyClosure.Count) { $args += '-DependencyClosure'; $args += $DependencyClosure }
     if ($Control) { $args += '-Control'; $args += $Control }
     if ($Replay) { $args += '-ReplayPath'; $args += $Replay }
@@ -44,7 +46,7 @@ if ($primary -and (Test-Path (Join-Path $root 'primary/route.json'))) {
 } else {
     $rows['replay'] = [ordered]@{kind='replay';control='';exitCode=$null;directory=(Join-Path $root 'replay');manifest=$null}
 }
-$failure = Invoke-Case -Name 'failure' -Kind 'failure' -Control 'budget'
+$failure = Invoke-Case -Name 'failure' -Kind 'failure' -Control 'runtime-failure'
 function Get-Value($object,[string]$name) { if ($null -eq $object) { return $null }; return $object.$name }
 function Compare-Manifest($left,$right) {
     if ($null -eq $left -or $null -eq $right) { return [ordered]@{exact=$false;differences=@('missing-manifest')} }
@@ -57,7 +59,7 @@ function Compare-Manifest($left,$right) {
 }
 $primaryRepeat = Compare-Manifest $primary $repeat
 $primaryReplay = Compare-Manifest $primary $replay
-$failureClassification = $null -ne $failure -and $failure.stop -in @('BudgetExceeded','Unsupported','RuntimeFailure','EnvironmentBlocked','EngineError','StrategyStopped','ProcessCrashed','InvalidAction') -and $failure.terminal -notin @('RunVictory','Death')
+$failureClassification = $null -ne $failure -and $failure.stop -in @('RuntimeFailure','EnvironmentBlocked') -and $failure.terminal -notin @('RunVictory','Death')
 $summary = [ordered]@{
     schema='native-run-contract/v1';scenario=$Scenario;seed=$Seed;output=$root
     canonicalInput=if($primary){$primary.canonicalInput}else{$null}
