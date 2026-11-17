@@ -1,0 +1,23 @@
+{
+  "schema": "mod-compatibility-rule-set/v1",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
+  "rules": [
+    {
+      "ruleId": "api-0113-return",
+      "sourceGameVersion": "0.111.0",
+      "targetGameVersion": "0.113.1",
+      "kind": "ReturnType",
+      "sourceMember": "MerchantEntry.Purchase",
+      "targetMember": "MerchantEntry.PurchaseAsync"
+    },
+    {
+      "ruleId": "api-0113-rename",
+      "sourceGameVersion": "0.111.0",
+      "targetGameVersion": "0.113.1",
+      "kind": "RenamedApi",
+      "sourceMember": "old.api.member",
+      "targetMember": "new.api.member"
+    }
+  ]
+}

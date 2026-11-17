@@ -1,0 +1,7 @@
+{
+  "fixtureId": "harmless-api-drift",
+  "sourceToken": "old.api.member",
+  "targetToken": "new.api.member",
+  "ruleId": "fixture-renamed-api",
+  "description": "Synthetic text fixture for an independent renamed API repair seam."
+}

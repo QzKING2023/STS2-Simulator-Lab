@@ -1,0 +1,11 @@
+{
+  "fixtureId": "resource-native-extension",
+  "kind": "Resource",
+  "outcome": "Unsupported",
+  "stableCode": "PREFLIGHT-RESOURCE-001",
+  "reproductionInput": "tests/fixtures/preflight-unsupported/resource-native-extension.json",
+  "evidencePath": ".build/evidence/stage3/resource-native-extension.json",
+  "followUpScope": "Add an isolated resource/native capability probe; do not load the payload in Core.",
+  "member": "NativeExtension.Load",
+  "message": "Resource or native extension semantics are not modeled by preflight."
+}

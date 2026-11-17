@@ -1,0 +1,11 @@
+{
+  "fixtureId": "legacy-il-transpiler",
+  "kind": "Transpiler",
+  "outcome": "Unsupported",
+  "stableCode": "PREFLIGHT-IL-001",
+  "reproductionInput": "tests/fixtures/preflight-unsupported/legacy-il-transpiler.json",
+  "evidencePath": ".build/evidence/stage3/legacy-il-transpiler.json",
+  "followUpScope": "Model a new IL layout only after a fresh target-build probe.",
+  "member": "Legacy.Transpiler.MoveNext",
+  "message": "The old transpiler layout has no safe profile-bound rewrite."
+}

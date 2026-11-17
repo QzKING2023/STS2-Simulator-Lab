@@ -1,0 +1,17 @@
+{
+  "schema": "mod-compatibility-rules/v1",
+  "tableDigest": "d611a80898ab5e9fdc95a12704e58b607fd2eacc66a140d42173a9b4f87005a1",
+  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113",
+  "profileDigest": "bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
+  "rules": [
+    { "ruleId": "api-card-selection", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "RenamedApi", "sourceMember": "CardSelection.old", "targetMember": "CardSelection.new" },
+    { "ruleId": "field-run-state", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "Field", "sourceMember": "RunState.Seed", "targetMember": "RunState.SeedValue" },
+    { "ruleId": "harmony-merchant", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "HarmonyTarget", "sourceMember": "MerchantRoom.Update", "targetMember": "MerchantRoom.Process" },
+    { "ruleId": "lookup-model-db", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "NameLookup", "sourceMember": "ModelDb.Card", "targetMember": "ModelDb.FindCard" },
+    { "ruleId": "override-card", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "Override", "sourceMember": "Card.GetCost", "targetMember": "Card.GetEnergyCost" },
+    { "ruleId": "return-task", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "ReturnType", "sourceMember": "Run.Start", "targetMember": "Run.StartAsync" },
+    { "ruleId": "signature-card-select", "sourceGameVersion": "0.111.0", "targetGameVersion": "0.113.1", "kind": "MethodSignature", "sourceMember": "CardSelectCmd.Select", "targetMember": "CardSelectCmd.Select" }
+  ]
+}

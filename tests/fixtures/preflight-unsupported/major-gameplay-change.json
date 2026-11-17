@@ -1,0 +1,11 @@
+{
+  "fixtureId": "major-gameplay-change",
+  "kind": "Gameplay",
+  "outcome": "Unsupported",
+  "stableCode": "PREFLIGHT-GAMEPLAY-001",
+  "reproductionInput": "tests/fixtures/preflight-unsupported/major-gameplay-change.json",
+  "evidencePath": ".build/evidence/stage3/major-gameplay-change.json",
+  "followUpScope": "Handle in a dedicated native/content slice with lifecycle evidence.",
+  "member": "Gameplay.CustomRunController",
+  "message": "A major gameplay change cannot be promoted by interface repair."
+}

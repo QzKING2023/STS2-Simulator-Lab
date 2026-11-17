@@ -1,0 +1,11 @@
+{
+  "fixtureId": "foundation-binding",
+  "kind": "Foundation",
+  "outcome": "Unsupported",
+  "stableCode": "PREFLIGHT-FOUNDATION-001",
+  "reproductionInput": "tests/fixtures/preflight-unsupported/foundation-binding.json",
+  "evidencePath": ".build/evidence/stage3/foundation-binding.json",
+  "followUpScope": "Revalidate the shared foundation before any role-Mod run.",
+  "member": "BaseLib.ModelDb.Register",
+  "message": "The dependency binding is outside the modeled foundation seam."
+}

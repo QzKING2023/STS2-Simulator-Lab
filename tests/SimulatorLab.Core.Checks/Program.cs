@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using SimulatorLab.Core;
 using SimulatorLab.Core.Mods;
@@ -181,6 +182,76 @@ Check("current 0.113.1 profile validates", currentProfile.Validate().Count == 0 
 var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), currentProfile);
 Check("current profile closure includes P3MakotoMod without missing dependencies", currentFoundationResolution.DependencyClosure.Contains("P3MakotoMod") && currentFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
 Check("current profile keeps exact variant gaps explicit", currentFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && currentFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
+Check("assembly profile target pins canonical 0.113.1 build", AssemblyProfileTargetV1.Validate(currentProfile).Count == 0);
+var assemblyRules = ModCompatibilityRuleSetV1.FromJson(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json"))).WithComputedDigest();
+Check("assembly rule set validates source/target pair deterministically", assemblyRules.Validate(currentProfile).Count == 0 && assemblyRules.Rules.Count == 2 && assemblyRules.RuleSetDigest == assemblyRules.Normalize().WithComputedDigest().RuleSetDigest);
+var rejectsRulePair = false;
+try { ModCompatibilityRuleSetV1.Load(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json")), new AssemblyVersionPairV1("0.110.0", currentProfile.TargetGameVersion), currentProfile); }
+catch (InvalidDataException) { rejectsRulePair = true; }
+Check("assembly rule loader rejects a mismatched pair", rejectsRulePair);
+var compatibilityTable = ModCompatibilityRuleTableV1.Load(File.ReadAllText(Path.Combine("tests", "fixtures", "mod-compatibility-rules-01131.json")), currentProfile);
+Check("compatibility rule table covers all required rule kinds", compatibilityTable.Validate(currentProfile).Count == 0 && compatibilityTable.Rules.Select(x => x.Kind).Distinct().Count() == 7);
+Check("compatibility rule table round-trip is deterministic", ModCompatibilityRuleTableV1.FromJson(compatibilityTable.ToJson()).ToJson() == compatibilityTable.ToJson());
+
+var cacheRoot = Path.Combine(Path.GetTempPath(), "simulatorlab-stage3-" + Guid.NewGuid().ToString("N"));
+var cacheSourcePath = Path.GetFullPath(Path.Combine("tests", "fixtures", "stage3-cache", "harmless-api-drift.source"));
+var sourceBefore = File.ReadAllBytes(cacheSourcePath);
+var cacheRequest = new RepairedCopyRequestV1
+{
+    ProfileId = currentProfile.ProfileId,
+    ProfileDigest = currentProfile.ProfileDigest,
+    ModId = "fixture-harmless-api-drift",
+    SourcePath = cacheSourcePath,
+    SourceLabel = "tests/fixtures/stage3-cache/harmless-api-drift.source",
+    RuleId = "fixture-renamed-api",
+};
+using var harmlessFixtureDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-cache", "harmless-api-drift.json")));
+var harmlessFixture = harmlessFixtureDocument.RootElement;
+var harmlessRule = new ModCompatibilityRuleV1(
+    harmlessFixture.GetProperty("ruleId").GetString()!, "0.111.0", currentProfile.TargetGameVersion,
+    ModCompatibilityIssueKindV1.RenamedApi,
+    harmlessFixture.GetProperty("sourceToken").GetString()!, harmlessFixture.GetProperty("targetToken").GetString()!);
+var harmlessRepair = ModCompatibilityRuleExecutorV1.ApplyUtf8Fixture(sourceBefore, harmlessRule);
+Check("harmless API drift executor applies the fixture rename", harmlessRepair.IsSuccess && Encoding.UTF8.GetString(harmlessRepair.RepairedBytes!) == "new.api.member\n");
+var cache = new RepairedCopyCacheV1(cacheRoot);
+var cacheFirst = cache.Materialize(currentProfile, cacheRequest, bytes => ModCompatibilityRuleExecutorV1.ApplyUtf8Fixture(bytes, harmlessRule).RepairedBytes ?? throw new InvalidOperationException("fixture rule was not applied"));
+var cacheReplay = cache.Materialize(currentProfile, cacheRequest, _ => throw new InvalidOperationException("cache replay must not invoke repair"));
+var cacheLabelMismatch = cache.Materialize(currentProfile, cacheRequest with { SourceLabel = "changed-label" }, _ => throw new InvalidOperationException("mismatched cache must not invoke repair"));
+var sourceAfter = File.ReadAllBytes(cacheSourcePath);
+var repairedPath = cacheFirst.Artifact is null ? "" : Path.Combine(cacheRoot, cacheFirst.Artifact.RepairedRelativePath.Replace('/', Path.DirectorySeparatorChar));
+Check("harmless API drift writes a repaired copy with source/repaired digests", cacheFirst.IsSuccess && cacheFirst.Artifact!.Validate().Count == 0 && cacheFirst.Artifact.SourceAssemblySha256 != cacheFirst.Artifact.RepairedAssemblySha256 && File.Exists(repairedPath));
+Check("repaired-copy cache replay is deterministic", cacheReplay.IsSuccess && cacheReplay.Artifact!.ReportDigest == cacheFirst.Artifact!.ReportDigest && cacheReplay.Errors.Count == 0);
+Check("repaired-copy cache rejects provenance label mismatch", !cacheLabelMismatch.IsSuccess && cacheLabelMismatch.Errors.Any(x => x.Code == "CACHE-013"));
+Check("repaired-copy cache preserves original bytes", sourceBefore.SequenceEqual(sourceAfter));
+Directory.Delete(cacheRoot, recursive: true);
+
+foreach (var unsupportedPath in Directory.GetFiles(Path.Combine("tests", "fixtures", "preflight-unsupported"), "*.json").OrderBy(x => x, StringComparer.Ordinal))
+{
+    using var unsupportedDocument = JsonDocument.Parse(File.ReadAllText(unsupportedPath));
+    var unsupportedRoot = unsupportedDocument.RootElement;
+    var fixtureId = unsupportedRoot.GetProperty("fixtureId").GetString()!;
+    var kind = Enum.Parse<ModCompatibilityIssueKindV1>(unsupportedRoot.GetProperty("kind").GetString()!, ignoreCase: false);
+    var issue = new ModCompatibilityIssueV1(
+        fixtureId, kind, ModCompatibilityOutcomeV1.Unsupported,
+        unsupportedRoot.GetProperty("member").GetString()!, unsupportedRoot.GetProperty("message").GetString()!,
+        EvidenceRef: $"fixture/{fixtureId}",
+        StableCode: unsupportedRoot.GetProperty("stableCode").GetString()!,
+        ReproductionInput: unsupportedRoot.GetProperty("reproductionInput").GetString()!,
+        EvidencePath: unsupportedRoot.GetProperty("evidencePath").GetString()!,
+        FollowUpScope: unsupportedRoot.GetProperty("followUpScope").GetString()!);
+    var unsupported = new ModCompatibilityPreflightV1
+    {
+        ProfileId = currentProfile.ProfileId,
+        ProfileDigest = currentProfile.ProfileDigest,
+        ModId = $"fixture-{fixtureId}",
+        ModVersion = "0.1.0",
+        SourceAssemblySha256 = new string('f', 64),
+        Outcome = ModCompatibilityOutcomeV1.Unsupported,
+        Issues = [issue],
+        OriginalBytesPreserved = true,
+    }.WithComputedDigest();
+    Check($"unsupported fixture {fixtureId} has stable stop evidence", unsupported.Validate(currentProfile).Count == 0 && !unsupported.IsLoadable && !unsupported.SatisfiesFlowGate && !unsupported.SatisfiesContentGate && unsupported.Issues.Single().StableCode.StartsWith("PREFLIGHT-", StringComparison.Ordinal));
+}
 var mismatchedRun = realProfileRun with { TargetGameVersion = "0.113.0" };
 Check("canonical input target mismatch is rejected", mismatchedRun.Validate(realProfile).Any(x => x.Contains("target game version", StringComparison.OrdinalIgnoreCase)));
 var mismatchedSeedRun = realProfileRun with { Seed = "UNDECLARED-SEED" };
@@ -189,22 +260,28 @@ var preflight = new ModCompatibilityPreflightV1
 {
     ProfileId = profile.ProfileId,
     ProfileDigest = profile.ProfileDigest,
-    ModId = "CVC",
+    ModId = "fixture-independent-drift",
     ModVersion = "0.10.0",
     SourceAssemblySha256 = new string('d', 64),
     RepairedAssemblySha256 = new string('e', 64),
     Outcome = ModCompatibilityOutcomeV1.Repaired,
-    Rules = [new("api-0113-merchant", "0.111.0", "0.113.1", ModCompatibilityIssueKindV1.RenamedApi, "CardSelection.old", "CardSelection.new", "fixture/cvc-rule")],
+    Rules = [new("api-0113-merchant", "0.111.0", "0.113.1", ModCompatibilityIssueKindV1.RenamedApi, "CardSelection.old", "CardSelection.new", "fixture/independent-drift")],
     Issues = [],
     OriginalBytesPreserved = true,
 }.WithComputedDigest();
 Check("profile-bound compatibility preflight validates", preflight.Validate(profile).Count == 0 && preflight.IsLoadable);
+Check("compatibility preflight rejects a noncanonical profile target", preflight.Validate(profile with { TargetGameVersion = "0.113.0" } with { ProfileDigest = (profile with { TargetGameVersion = "0.113.0" }).ComputeDigest() }).Any(x => x.Contains("canonical target", StringComparison.OrdinalIgnoreCase)));
+Check("repaired compatibility preflight requires explicit rule identities", (preflight with { Rules = [] }).Validate(profile).Any(x => x.Contains("explicit rule identities", StringComparison.OrdinalIgnoreCase)));
 Check("compatibility preflight rejects unresolved promotion", (preflight with
 {
     Outcome = ModCompatibilityOutcomeV1.Ready,
     RepairedAssemblySha256 = null,
     Issues = [new("unsupported-transpiler", ModCompatibilityIssueKindV1.Transpiler, ModCompatibilityOutcomeV1.Unsupported, "old.il", "old IL layout is not safely portable")],
 }).Validate(profile).Any(x => x.Contains("successful compatibility outcome", StringComparison.Ordinal)));
+var nullCollectionsFailClosed = true;
+try { _ = (preflight with { Rules = null!, Issues = null! }).Validate(profile); _ = new ModCompatibilityRuleSetV1 { Rules = null! }.Normalize(); }
+catch (NullReferenceException) { nullCollectionsFailClosed = false; }
+Check("compatibility preflight null collections fail closed", nullCollectionsFailClosed);
 Check("compatibility preflight keeps original bytes", preflight.OriginalBytesPreserved && preflight.SourceAssemblySha256 != preflight.RepairedAssemblySha256);
 var measurement = new RunMeasurementV1
 {
