@@ -193,6 +193,42 @@ var compatibilityTable = ModCompatibilityRuleTableV1.Load(File.ReadAllText(Path.
 Check("compatibility rule table covers all required rule kinds", compatibilityTable.Validate(currentProfile).Count == 0 && compatibilityTable.Rules.Select(x => x.Kind).Distinct().Count() == 7);
 Check("compatibility rule table round-trip is deterministic", ModCompatibilityRuleTableV1.FromJson(compatibilityTable.ToJson()).ToJson() == compatibilityTable.ToJson());
 
+var foundationEvidence = new FoundationSmokeEvidenceV1
+{
+    ProfileId = currentProfile.ProfileId,
+    ProfileDigest = currentProfile.ProfileDigest,
+    TargetGameVersion = currentProfile.TargetGameVersion,
+    GameCommit = currentProfile.GameCommit,
+    MainAssemblyHash = currentProfile.MainAssemblyHash,
+    ModId = "BaseLib",
+    TargetAssembly = "BaseLib",
+    DependencyClosure = ["BaseLib"],
+    LoadOrder = ["BaseLib"],
+    AssemblyOwnership = [new FoundationAssemblyOwnershipV1("BaseLib", "BaseLib", "default", "snapshot/3737335127/BaseLib/BaseLib.dll")],
+    MinimalAction = "model-registration-and-native-combat-boundary",
+    Cleanup = new FoundationCleanupEvidenceV1(true, true, true, true, 0),
+    Status = FoundationSmokeStatus.Pass,
+    EvidencePath = ".build/runs/phase4-foundation/base-lib/foundation-fixture.json",
+    InputDigest = new string('a', 64),
+}.WithComputedDigest();
+Check("foundation smoke evidence validates canonical seam", foundationEvidence.Validate(currentProfile).Count == 0);
+Check("foundation smoke evidence round-trip is deterministic", FoundationSmokeEvidenceV1.FromJson(foundationEvidence.ToJson()).ToJson() == foundationEvidence.ToJson());
+Check("foundation smoke evidence rejects missing ownership", foundationEvidence with { AssemblyOwnership = [] } is var missingOwnership && missingOwnership.Validate(currentProfile).Any(x => x.Contains("ownership", StringComparison.OrdinalIgnoreCase)));
+Check("foundation smoke evidence rejects ownership that misses the target assembly", (foundationEvidence with
+{
+    AssemblyOwnership = [new FoundationAssemblyOwnershipV1("Other", "OtherMod", "default", "snapshot/other.dll")],
+}).WithComputedDigest().Validate(currentProfile).Any(x => x.Contains("target assembly", StringComparison.OrdinalIgnoreCase)));
+var unsupportedFoundation = foundationEvidence with
+{
+    Status = FoundationSmokeStatus.Unsupported,
+    StableErrorCode = "FOUNDATION-VARIANT-001",
+    ReproductionInput = "target=0.113.1;mod=STS2-RitsuLib;variant=compat/0.113.1",
+    FollowUpScope = "capture exact 0.113.1 compatibility variant",
+};
+unsupportedFoundation = unsupportedFoundation.WithComputedDigest();
+Check("non-pass foundation status carries reproducible stop", unsupportedFoundation.Validate(currentProfile).Count == 0);
+Check("non-pass foundation status rejects missing stop evidence", (unsupportedFoundation with { EvidencePath = "" }).Validate(currentProfile).Any(x => x.Contains("evidence path", StringComparison.OrdinalIgnoreCase)));
+
 var cacheRoot = Path.Combine(Path.GetTempPath(), "simulatorlab-stage3-" + Guid.NewGuid().ToString("N"));
 var cacheSourcePath = Path.GetFullPath(Path.Combine("tests", "fixtures", "stage3-cache", "harmless-api-drift.source"));
 var sourceBefore = File.ReadAllBytes(cacheSourcePath);
