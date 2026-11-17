@@ -12,21 +12,30 @@ namespace SimulatorLab.Core.Mods;
 public static class WatcherStage6Constants
 {
     public const string Schema = "watcher-stage6/v1";
-    public const string TargetGameVersion = "0.111.0";
-    public const string SnapshotId = "workshop-snapshot-20261106-163352";
-    public const string SnapshotContentSha256 = "7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73";
+    // Stage 6 is bound to the active canonical profile.  The previous
+    // 0.111.0 values remain in historical run artifacts and are deliberately
+    // not accepted by this adapter.
+    public const string TargetGameVersion = "0.113.1";
+    public const string GameCommit = "d09d48e5";
+    public const long MainAssemblyHash = 358281912;
+    public const string ProfileId = "sts2-0.113.1-workshop-snapshot-20261116-135113";
+    public const string ProfileDigest = "bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a";
+    public const string SnapshotId = "workshop-snapshot-20261116-135113";
+    public const string SnapshotContentSha256 = "9d92b9f0586bb08f20d37e8c7edb6246c13d0c592254067d5760dc564aedbec2";
+    public const string SnapshotManifestSha256 = "5ad41846cbaef7691a06fe16e8462aeb29d7ec0a591023f99971e9145d447e65";
     public const string WorkshopId = "3747492505";
     public const string ModId = "Watcher";
     public const string ModVersion = "1.5.14";
     public const string BaseLibId = "BaseLib";
-    public const string BaseLibVersion = "3.4.7";
+    public const string BaseLibVersion = "3.4.8";
 }
 
 public enum WatcherStage6Status
 {
     Pass,
     Partial,
-    Blocked
+    Blocked,
+    Unsupported
 }
 
 public enum WatcherPhaseStatus
@@ -92,7 +101,8 @@ public sealed record WatcherStage6Request(
     string? WorkerRunManifestPath = null,
     string? NativeBuildManifestPath = null,
     string? ProbeDocumentPath = null,
-    string? ReplayProbeDocumentPath = null);
+    string? ReplayProbeDocumentPath = null,
+    string? CanonicalProfilePath = null);
 
 public sealed record WatcherCapabilityRecord(
     string Kind,
@@ -134,6 +144,18 @@ public sealed record WatcherStage6Report(
     string? NativeBuildManifestPath,
     string? ProbeDocumentPath)
 {
+    public string FlowGate { get; init; } = "UNSUPPORTED";
+    public string ContentGate { get; init; } = "UNSUPPORTED";
+    public string StabilityGate { get; init; } = "UNSUPPORTED";
+
+    // These lineage fields make the report self-describing and prevent a
+    // historical report from being mistaken for evidence under the active
+    // game build.
+    public string ProfileId { get; init; } = WatcherStage6Constants.ProfileId;
+    public string ProfileDigest { get; init; } = WatcherStage6Constants.ProfileDigest;
+    public string GameCommit { get; init; } = WatcherStage6Constants.GameCommit;
+    public long MainAssemblyHash { get; init; } = WatcherStage6Constants.MainAssemblyHash;
+
     public string DeterminismDigest => StableDigest(new
     {
         Schema,
@@ -143,6 +165,10 @@ public sealed record WatcherStage6Report(
         TargetGameVersion,
         SnapshotId,
         SnapshotContentSha256,
+        ProfileId,
+        ProfileDigest,
+        GameCommit,
+        MainAssemblyHash,
         WorkshopId,
         ModId,
         ModVersion,
@@ -151,6 +177,9 @@ public sealed record WatcherStage6Report(
         Phases,
         Capabilities,
         Errors = Errors.Select(x => x.StableSummary).ToArray(),
+        FlowGate,
+        ContentGate,
+        StabilityGate,
         PrimaryDigest,
         ReplayDigest,
         Deterministic,
@@ -213,8 +242,11 @@ public static class WatcherStage6Adapter
         WatcherRuntimeProbeDocument? probe = null,
         WatcherRuntimeProbeDocument? replayProbe = null)
     {
-        var catalog = ModCatalogParser.Parse(request.SnapshotDirectory, request.SnapshotManifestPath,
-            WatcherStage6Constants.TargetGameVersion);
+        var profile = !string.IsNullOrWhiteSpace(request.CanonicalProfilePath) && File.Exists(request.CanonicalProfilePath)
+            ? CanonicalInputProfileV1.FromJson(File.ReadAllText(request.CanonicalProfilePath)) : null;
+        var catalog = profile is null
+            ? ModCatalogParser.Parse(request.SnapshotDirectory, request.SnapshotManifestPath, WatcherStage6Constants.TargetGameVersion)
+            : ModCatalogParser.Parse(request.SnapshotDirectory, request.SnapshotManifestPath, profile);
         var resolution = DependencyResolver.Resolve(catalog, [WatcherStage6Constants.ModId]);
         var errors = new List<AdapterErrorRecord>();
         var phases = new List<WatcherPhaseRecord>();
@@ -229,15 +261,17 @@ public static class WatcherStage6Adapter
             WorkerRunManifestPath = request.WorkerRunManifestPath,
             NativeBuildManifestPath = request.NativeBuildManifestPath,
             ProbeDocumentPath = request.ProbeDocumentPath,
-            ReplayProbeDocumentPath = request.ReplayProbeDocumentPath
+            ReplayProbeDocumentPath = request.ReplayProbeDocumentPath,
+            CanonicalProfilePath = request.CanonicalProfilePath
         });
 
         ValidateFixedInputs(request, catalog, resolution, errors);
+        ValidateActionScript(request.Actions, errors);
         ValidateWorkerReference(request, errors);
         phases.Add(new("static-dependency-closure",
             errors.Count == 0 ? WatcherPhaseStatus.Passed : WatcherPhaseStatus.RuntimeFailure,
             "stage6/static-dependency-closure",
-            errors.Count == 0 ? "Watcher -> BaseLib exact 0.111.0 closure" : "fixed input validation failed"));
+            errors.Count == 0 ? "Watcher -> BaseLib closure bound to canonical 0.113.1 profile" : "fixed input validation failed"));
 
         var conversion = default(ConversionResult);
         string? primaryDigest = probe?.PrimaryDigest;
@@ -246,8 +280,8 @@ public static class WatcherStage6Adapter
 
         if (errors.Count == 0 && probe is null)
         {
-            AddUnsupported(errors, WatcherStage6Constants.ModId, "/runtime/native-build",
-                "No approved 0.111.0 native build and isolated runtime probe were supplied; no Watcher battle was executed.",
+                AddUnsupported(errors, WatcherStage6Constants.ModId, "/runtime/native-build",
+                "No approved 0.113.1 native build and isolated runtime probe were supplied; no Watcher battle was executed.",
                 "stage6/native-runtime-required");
             AddUnrunPhases(phases, "No runtime probe was available");
         }
@@ -301,7 +335,7 @@ public static class WatcherStage6Adapter
         var status = errors.Count == 0 && conversion?.IsSuccess == true && phases.All(x => x.Status == WatcherPhaseStatus.Passed)
             ? WatcherStage6Status.Pass
             : errors.Any(x => x.Code == AdapterErrorCode.Unsupported)
-                ? WatcherStage6Status.Blocked
+                ? WatcherStage6Status.Unsupported
                 : WatcherStage6Status.Partial;
         var stopCode = errors.FirstOrDefault()?.StableCode ?? "";
         var stopMessage = errors.FirstOrDefault()?.Message ?? "Watcher stage 6 completed";
@@ -314,7 +348,14 @@ public static class WatcherStage6Adapter
             errors.OrderBy(x => x.Code).ThenBy(x => x.ObjectId, StringComparer.Ordinal).ThenBy(x => x.Path, StringComparer.Ordinal).ToArray(),
             inputDigest, primaryDigest, replayDigest, deterministic,
             SnapshotWriteBlocked(request), FormalDataWriteBlocked(request),
-            request.WorkerRunManifestPath, request.NativeBuildManifestPath, request.ProbeDocumentPath);
+            request.WorkerRunManifestPath, request.NativeBuildManifestPath, request.ProbeDocumentPath)
+        {
+            FlowGate = phases.Any(x => x.Name == "battle-victory" && x.Status == WatcherPhaseStatus.Passed) ? "PASS" :
+                errors.Any(x => x.Code == AdapterErrorCode.Unsupported) ? "UNSUPPORTED" : "PARTIAL",
+            ContentGate = capabilities.Any(x => x.Status == "Unsupported") || errors.Any(x => x.Code == AdapterErrorCode.Unsupported) ? "UNSUPPORTED" :
+                conversion?.IsSuccess == true ? "PASS" : "PARTIAL",
+            StabilityGate = deterministic ? "PASS" : "UNSUPPORTED"
+        };
         return new(report, conversion, catalog, resolution);
     }
 
@@ -333,15 +374,28 @@ public static class WatcherStage6Adapter
         if (!string.Equals(catalog.SnapshotContentSha256, WatcherStage6Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
                 "/snapshotContentSha256", "fixed snapshot content hash does not match"));
+        if (!string.Equals(catalog.ProfileId, WatcherStage6Constants.ProfileId, StringComparison.Ordinal) ||
+            !string.Equals(catalog.ProfileDigest, WatcherStage6Constants.ProfileDigest, StringComparison.OrdinalIgnoreCase))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
+                "/profile", "catalog is not bound to the active canonical profile", "stage6/profile-lineage"));
         if (!string.Equals(catalog.TargetGameVersion, WatcherStage6Constants.TargetGameVersion, StringComparison.Ordinal))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.ModId,
-                "/targetGameVersion", "target game version must be exactly 0.111.0"));
+                "/targetGameVersion", "target game version must be exactly 0.113.1"));
         if (catalog.Errors.Count > 0)
             errors.AddRange(catalog.Errors.Select(x => AdapterErrorRecord.Create(MapError(x.Code), WatcherStage6Constants.ModId,
                 x.Path, x.Message, "stage6/catalog")));
         var watcher = catalog.Manifests.FirstOrDefault(x => x.ModId == WatcherStage6Constants.ModId);
         var baseLib = catalog.Manifests.FirstOrDefault(x => x.ModId == WatcherStage6Constants.BaseLibId);
-        if (watcher is null || baseLib is null || !resolution.IsSuccess || !resolution.DependencyClosure.Contains(WatcherStage6Constants.BaseLibId))
+        if (watcher is null)
+        {
+            // The current 0.113.1 snapshot does not contain Watcher. Keep this
+            // as a deliberate, machine-readable Unsupported stop rather than
+            // accidentally treating historical 0.111.0 evidence as current.
+            AddUnsupported(errors, WatcherStage6Constants.ModId, "/catalog/watcher",
+                "Watcher is absent from the canonical 0.113.1 snapshot; historical 0.111.0 evidence cannot be reused.",
+                "stage6/canonical-profile-watcher-absent");
+        }
+        else if (baseLib is null || !resolution.IsSuccess || !resolution.DependencyClosure.Contains(WatcherStage6Constants.BaseLibId))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing, WatcherStage6Constants.ModId,
                 "/dependencies", "Watcher exact BaseLib dependency closure is unavailable", "stage6/dependency-closure"));
         else
@@ -354,7 +408,7 @@ public static class WatcherStage6Adapter
                     "/version", "Watcher version does not match fixed snapshot"));
             if (!string.Equals(baseLib.Version, WatcherStage6Constants.BaseLibVersion, StringComparison.Ordinal))
                 errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.BaseLibId,
-                    "/version", "BaseLib must be exactly 3.4.7"));
+                    "/version", "BaseLib must be exactly 3.4.8"));
         }
         if (string.IsNullOrWhiteSpace(request.Seed))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, WatcherStage6Constants.ModId,
@@ -375,7 +429,7 @@ public static class WatcherStage6Adapter
                 "/probe/schema", "unexpected Watcher runtime probe schema"));
         if (!string.Equals(probe.TargetGameVersion, WatcherStage6Constants.TargetGameVersion, StringComparison.Ordinal))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.ModId,
-                "/probe/targetGameVersion", "runtime probe target must be exactly 0.111.0"));
+                "/probe/targetGameVersion", "runtime probe target must be exactly 0.113.1"));
         if (!string.Equals(probe.SnapshotId, WatcherStage6Constants.SnapshotId, StringComparison.Ordinal))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
                 "/probe/snapshotId", "runtime probe snapshot identity does not match"));
@@ -396,6 +450,41 @@ public static class WatcherStage6Adapter
                 errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, identity.Id ?? WatcherStage6Constants.ModId,
                     "/identities", "runtime identity requires kind, id, displayName and evidenceRef"));
         }
+
+        var characters = (probe.Identities ?? [])
+            .Where(x => string.Equals(x.Kind, "Character", StringComparison.Ordinal) && x.Supported)
+            .ToArray();
+        if (characters.Length != 1)
+            AddUnsupported(errors, WatcherStage6Constants.ModId, "/initial-state/character",
+                "the first-battle probe must expose exactly one supported Watcher character identity",
+                "stage6/character-selection");
+        else
+        {
+            var character = characters[0];
+            if (character.StartingCardIds is null || character.StartingCardIds.Count == 0)
+                AddUnsupported(errors, character.Id, "/initial-state/starting-deck",
+                    "the selected character has no observed starting deck", character.EvidenceRef);
+            if (character.StartingRelicIds is null || character.StartingRelicIds.Count == 0)
+                AddUnsupported(errors, character.Id, "/initial-state/starting-relics",
+                    "the selected character has no observed starting relic", character.EvidenceRef);
+        }
+    }
+
+    private static void ValidateActionScript(IReadOnlyList<WatcherAction>? actions,
+        List<AdapterErrorRecord> errors)
+    {
+        var normalized = actions ?? [];
+        var firstCharacter = normalized.FirstOrDefault();
+        if (!string.Equals(firstCharacter?.Kind, "select-character", StringComparison.Ordinal))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, WatcherStage6Constants.ModId,
+                "/actions/0", "the first action must select the Watcher character", "stage6/character-selection"));
+        if (!normalized.Any(x => string.Equals(x.Kind, "start-run", StringComparison.Ordinal)))
+            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, WatcherStage6Constants.ModId,
+                "/actions", "the action script must start a run after character selection", "stage6/initial-state"));
+        if (!normalized.Any(x => string.Equals(x.Kind, "play-card", StringComparison.Ordinal)) &&
+            !normalized.Any(x => string.Equals(x.Kind, "end-turn", StringComparison.Ordinal)))
+            AddUnsupported(errors, WatcherStage6Constants.ModId, "/actions/first-battle",
+                "the action script contains no bounded first-battle action", "stage6/first-battle");
     }
 
     private static ModAdapterDocument ToAdapterDocument(WatcherStage6Request request, WatcherRuntimeProbeDocument probe)
@@ -479,7 +568,7 @@ public static class WatcherStage6Adapter
                 !string.Equals(snapshotId, WatcherStage6Constants.SnapshotId, StringComparison.Ordinal) ||
                 !string.Equals(snapshotHash, WatcherStage6Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
                 errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.RuntimeFailure, WatcherStage6Constants.ModId,
-                    request.WorkerRunManifestPath, "stage 5 worker evidence is not a succeeded Watcher 0.111.0 run for the fixed snapshot", "stage6/worker-reference"));
+                    request.WorkerRunManifestPath, "stage 5 worker evidence is not a succeeded Watcher 0.113.1 run for the fixed snapshot", "stage6/worker-reference"));
         }
         catch (JsonException ex)
         {

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using SimulatorLab.Core;
+using SimulatorLab.Core.Checks;
 using SimulatorLab.Core.Mods;
 
 if (args.Length == 2 && args[0] == "--validate-case")
@@ -165,6 +166,7 @@ var realSnapshotRoot = Path.Combine("local-mods", realProfile.SnapshotId);
 var realSnapshotManifest = realSnapshotRoot + ".manifest.json";
 var realCatalog = ModCatalogParser.Parse(realSnapshotRoot, realSnapshotManifest, realProfile);
 Check("real profile catalog binds target and snapshot", realCatalog.TargetGameVersion == realProfile.TargetGameVersion && realCatalog.SnapshotId == realProfile.SnapshotId && realCatalog.SnapshotContentSha256 == realProfile.SnapshotContentSha256 && realCatalog.Errors.All(e => e.Code is not ModCatalogErrorCode.InvalidValue));
+Check("real profile catalog retains profile lineage", realCatalog.ProfileId == realProfile.ProfileId && realCatalog.ProfileDigest == realProfile.ProfileDigest && realCatalog.Validate(realProfile).Count == 0);
 var realResolution = DependencyResolver.Resolve(realCatalog, ["Watcher"], realProfile);
 Check("real profile resolver retains lineage", realResolution.ProfileId == realProfile.ProfileId && realResolution.ProfileDigest == realProfile.ProfileDigest && realResolution.SnapshotManifestSha256 == realProfile.SnapshotManifestSha256 && realResolution.TargetGameVersion == realProfile.TargetGameVersion);
 var realFoundationIds = new[] { "BaseLib", "BaseLibCompatibilityHelper", "STS2-RitsuLib", "MinionLib", "CombatSolver", "RandomForeseer" };
@@ -179,6 +181,7 @@ var currentSnapshotRoot = Path.Combine("local-mods", currentProfile.SnapshotId);
 var currentSnapshotManifest = currentSnapshotRoot + ".manifest.json";
 var currentCatalog = ModCatalogParser.Parse(currentSnapshotRoot, currentSnapshotManifest, currentProfile);
 Check("current 0.113.1 profile validates", currentProfile.Validate().Count == 0 && currentCatalog.Errors.Count == 0 && currentCatalog.Manifests.Any(m => m.ModId == "P3MakotoMod"));
+Check("current catalog digest lineage is profile-bound", currentCatalog.ProfileId == currentProfile.ProfileId && currentCatalog.ProfileDigest == currentProfile.ProfileDigest && currentCatalog.Validate(currentProfile).Count == 0);
 var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), currentProfile);
 Check("current profile closure includes P3MakotoMod without missing dependencies", currentFoundationResolution.DependencyClosure.Contains("P3MakotoMod") && currentFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
 Check("current profile keeps exact variant gaps explicit", currentFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && currentFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
@@ -319,6 +322,27 @@ try { _ = (preflight with { Rules = null!, Issues = null! }).Validate(profile); 
 catch (NullReferenceException) { nullCollectionsFailClosed = false; }
 Check("compatibility preflight null collections fail closed", nullCollectionsFailClosed);
 Check("compatibility preflight keeps original bytes", preflight.OriginalBytesPreserved && preflight.SourceAssemblySha256 != preflight.RepairedAssemblySha256);
+var watcherManifest = currentCatalog.Manifests.Single(x => x.ModId == "BaseLib");
+var watcherAssemblyDigest = watcherManifest.PackageFiles
+    .Where(x => x.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+    .Select(x => x.Sha256)
+    .FirstOrDefault(x => x.Length == 64 && x.All(Uri.IsHexDigit)) ?? "";
+var catalogBoundPreflight = preflight with
+{
+    ProfileId = currentProfile.ProfileId,
+    ProfileDigest = currentProfile.ProfileDigest,
+    ModId = watcherManifest.ModId,
+    ModVersion = watcherManifest.Version,
+    SourceAssemblySha256 = watcherAssemblyDigest,
+    RepairedAssemblySha256 = null,
+    Outcome = ModCompatibilityOutcomeV1.Ready,
+    Rules = [],
+    ReportDigest = "",
+};
+catalogBoundPreflight = catalogBoundPreflight.WithComputedDigest();
+Check("compatibility preflight binds catalog source digest", watcherAssemblyDigest.Length == 64 && catalogBoundPreflight.ValidateAgainstCatalog(currentCatalog, currentProfile).Count == 0);
+var catalogSourceDrift = catalogBoundPreflight with { SourceAssemblySha256 = new string('f', 64) };
+Check("compatibility preflight rejects catalog source drift", catalogSourceDrift.ValidateAgainstCatalog(currentCatalog, currentProfile).Any(x => x.Contains("source assembly digest", StringComparison.OrdinalIgnoreCase)));
 var measurement = new RunMeasurementV1
 {
     Provenance = new RunMeasurementProvenanceV1
@@ -699,8 +723,7 @@ foreach (var fixture in adapterFailures)
 }
 var allAdapterCodes = AdapterErrorCatalog.AllCodes.Select(AdapterErrorCatalog.StableCode).ToArray();
 Check("adapter error codes are stable and complete", allAdapterCodes.Length == 13 && allAdapterCodes.Distinct(StringComparer.Ordinal).Count() == 13 && AdapterErrorCatalog.AllCodes.Contains(AdapterErrorCode.RuntimeFailure));
+SimulatorLab.Core.Checks.WatcherStage5RewardTeardownChecks.Run(Check);
+SimulatorLab.Core.Checks.WatcherStage6Checks.Run(Check);
 Console.WriteLine($"PASS all {checks} contract checks");
 return 0;
-
-
-

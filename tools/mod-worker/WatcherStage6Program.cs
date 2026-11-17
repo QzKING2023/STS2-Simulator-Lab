@@ -146,7 +146,7 @@ static void WriteFailure(string output, string requestPath, DateTimeOffset start
         WriteJson(Path.Combine(output, "stage6-report.json"), new
         {
             schema = WatcherStage6Constants.Schema,
-            status = "Blocked",
+            status = "RuntimeFailure",
             stopCode = error.StableCode,
             stopMessage = error.Message,
             errors = new[] { error },

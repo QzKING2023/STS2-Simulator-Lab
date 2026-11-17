@@ -218,6 +218,35 @@ public sealed record ModCompatibilityPreflightV1
 
     public string ComputeDigest() => StateDigest.Compute(this with { ReportDigest = "" });
 
+    /// <summary>
+    /// Checks the report's identity against the read-only catalog before a
+    /// worker is allowed to consume it. The catalog supplies provenance only
+    /// and never causes an assembly to be loaded or rewritten.
+    /// </summary>
+    public List<string> ValidateAgainstCatalog(ModCatalog catalog, CanonicalInputProfileV1 profile)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(profile);
+        var errors = Validate(profile);
+        errors.AddRange(catalog.Validate(profile));
+        var manifest = catalog.Manifests.FirstOrDefault(x => string.Equals(x.ModId, ModId, StringComparison.Ordinal));
+        if (manifest is null)
+        {
+            errors.Add($"compatibility Mod '{ModId}' is absent from the canonical catalog.");
+            return errors;
+        }
+        if (!string.Equals(ModVersion, manifest.Version, StringComparison.Ordinal))
+            errors.Add("compatibility Mod version does not match the canonical catalog.");
+        var assemblyDigests = manifest.PackageFiles
+            .Where(file => file.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Select(file => file.Sha256)
+            .Where(CanonicalInputProfileV1.IsSha256)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!assemblyDigests.Contains(SourceAssemblySha256))
+            errors.Add("source assembly digest is absent from the canonical catalog.");
+        return errors.Distinct(StringComparer.Ordinal).ToList();
+    }
+
     public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = true)
     {
         var errors = new List<string>();
