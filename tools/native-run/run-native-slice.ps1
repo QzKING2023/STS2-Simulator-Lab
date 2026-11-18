@@ -10,7 +10,10 @@
  [string]$SnapshotContentSha256='7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73',
  [string]$ModId='vanilla',[string]$ModVersion='0.111.0',[string[]]$DependencyClosure=@(),
  [string]$WorkerIdentity='SimulatorLab.NativeRun',[string]$Adapter='native-run/v1',
- [string]$Collector='isolated NativeRun/GameProbe; native-trace/v1')
+ [string]$Collector='isolated NativeRun/GameProbe; native-trace/v1',
+ [Alias('ProfilePreflightPath')][string]$PreflightPath='',
+ [Alias('DependencyResolutionPath')][string]$ResolutionPath='',
+ [string]$RepairedCopyPath='')
 $ErrorActionPreference='Stop'
 $lab=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $out=[IO.Path]::GetFullPath($OutputDirectory)
@@ -20,6 +23,11 @@ $buildPath=[IO.Path]::GetFullPath($BuildManifest);$build=Split-Path $buildPath
 $m=Get-Content $buildPath -Raw|ConvertFrom-Json
 $canonicalProfile=$null
 $script:profileLineage=$null
+$script:collectorLineage=$null
+$profilePreflight=$null
+$profileResolution=$null
+$preflightDigest=$null
+$resolutionDigest=$null
 if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
     $profilePath=[IO.Path]::GetFullPath($CanonicalProfilePath)
     if (!(Test-Path -LiteralPath $profilePath -PathType Leaf)) { throw "Canonical profile is missing: $profilePath" }
@@ -44,6 +52,61 @@ if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
         producers=$canonicalProfile.producers
     }
 }
+
+function Read-ProfileBoundJson([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$Label) {
+    $full=[IO.Path]::GetFullPath($Path)
+    if (!(Test-Path -LiteralPath $full -PathType Leaf)) { throw "$Label is missing: $full" }
+    try { return Get-Content -LiteralPath $full -Raw | ConvertFrom-Json }
+    catch { throw "$Label is not valid JSON: $full" }
+}
+function Get-JsonSha256([Parameter(Mandatory)]$Value) {
+    return Get-TextSha256 (($Value | ConvertTo-Json -Depth 30 -Compress))
+}
+function Normalize-ClosureId([string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value)) { return '' }
+    $text=$Value.Trim(); $at=$text.IndexOf('@'); if ($at -lt 0) { return $text }
+    return $text.Substring(0,$at).Trim()
+}
+if ($canonicalProfile) {
+    if ([string]::IsNullOrWhiteSpace($PreflightPath) -or [string]::IsNullOrWhiteSpace($ResolutionPath)) {
+        throw 'Canonical profile runs require profile-bound preflight and dependency-resolution manifests'
+    }
+    $profilePreflight=Read-ProfileBoundJson -Path $PreflightPath -Label 'Profile preflight manifest'
+    $profileResolution=Read-ProfileBoundJson -Path $ResolutionPath -Label 'Profile dependency-resolution manifest'
+    foreach($row in @($profilePreflight,$profileResolution)) {
+        if ([string]$row.profileId -ne [string]$canonicalProfile.profileId -or [string]$row.profileDigest -ne [string]$canonicalProfile.profileDigest) {
+            throw 'Profile preflight/resolution lineage does not match the canonical profile'
+        }
+    }
+    if ([string]$profilePreflight.outcome -notin @('Ready','Repaired') -or $profilePreflight.originalBytesPreserved -ne $true) {
+        throw "Profile preflight is not loadable: outcome=$($profilePreflight.outcome)"
+    }
+    if ([string]$profilePreflight.modId -ne [string]$ModId) { throw 'Profile preflight Mod ID does not match the native run Mod ID' }
+    if ([string]$profilePreflight.outcome -eq 'Repaired') {
+        if ([string]::IsNullOrWhiteSpace($RepairedCopyPath)) { throw 'Repaired preflight requires -RepairedCopyPath' }
+        if (!(Test-Path -LiteralPath $RepairedCopyPath -PathType Leaf)) { throw "Repaired copy is missing: $RepairedCopyPath" }
+        if ((Get-FileHash -LiteralPath $RepairedCopyPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$profilePreflight.repairedAssemblySha256).ToLowerInvariant()) { throw 'Repaired copy digest does not match profile preflight' }
+    } elseif (![string]::IsNullOrWhiteSpace($RepairedCopyPath)) {
+        throw 'A repaired-copy path requires a Repaired preflight outcome'
+    }
+    if ([string]$profileResolution.targetGameVersion -ne [string]$canonicalProfile.targetGameVersion) { throw 'Dependency resolution target does not match canonical profile' }
+    if ([string]$profileResolution.isSuccess -ne 'True' -and [string]$profileResolution.IsSuccess -ne 'True') { throw 'Dependency resolution is not successful' }
+    $expectedClosure=@($canonicalProfile.dependencyClosure | ForEach-Object { Normalize-ClosureId ([string]$_) } | Where-Object { $_ } | Sort-Object -Unique)
+    $resolvedClosure=@($profileResolution.dependencyClosure | ForEach-Object { Normalize-ClosureId ([string]$_) } | Where-Object { $_ } | Sort-Object -Unique)
+    if (($expectedClosure -join '|') -ne ($resolvedClosure -join '|')) { throw 'Dependency resolution closure does not match canonical profile' }
+    foreach($variant in @($profileResolution.selectedVariants)) {
+        if ([string]$variant.targetGameVersion -ne [string]$canonicalProfile.targetGameVersion) { throw 'Dependency resolution selected a non-exact compatibility variant' }
+        if ([string]$variant.modId -eq 'STS2-RitsuLib' -and [string]$variant.targetGameVersion -eq '0.113.0') { throw 'STS2-RitsuLib 0.113.0 cannot be promoted to 0.113.1' }
+    }
+    $preflightDigest=Get-JsonSha256 $profilePreflight
+    $resolutionDigest=Get-JsonSha256 $profileResolution
+    $script:collectorLineage=[ordered]@{
+        schema='native-collector-lineage/v1'; profileId=[string]$canonicalProfile.profileId; profileDigest=([string]$canonicalProfile.profileDigest).ToLowerInvariant()
+        collector=[string]$canonicalProfile.producers.collector; adapter=[string]$canonicalProfile.producers.adapter
+        preflightDigest=$preflightDigest; resolutionDigest=$resolutionDigest
+    }
+}
+if (!$canonicalProfile -and ![string]::IsNullOrWhiteSpace($RepairedCopyPath)) { throw 'Repaired-copy routing requires a canonical profile' }
 $snapshotManifestPath=if($canonicalProfile){Join-Path $lab ('local-mods/' + [string]$canonicalProfile.snapshotId + '.manifest.json')}else{Join-Path $lab 'local-mods/workshop-snapshot-20261106-163352.manifest.json'}
 if(!(Test-Path -LiteralPath $snapshotManifestPath -PathType Leaf)){throw "Fixed snapshot manifest is missing: $snapshotManifestPath"}
 if($canonicalProfile){
@@ -173,7 +236,7 @@ function Write-NativeRunEvidenceManifest {
         modId=$ModId;modVersion=$ModVersion;dependencyClosure=@($DependencyClosure|Sort-Object -Unique)
         seed=$Seed;workerIdentity=$WorkerIdentity
         configuration=([ordered]@{scenario=$Scenario;observation=$Observation;control=$Control;inputControl=$InputControl;processTimeoutSeconds=$ProcessTimeoutSeconds}|ConvertTo-Json -Compress)
-        adapter=$Adapter;collector=$Collector
+         adapter=$Adapter;collector=$Collector;repairedCopyPath=if($RepairedCopyPath){[IO.Path]::GetFullPath($RepairedCopyPath)}else{$null}
     }
     if($canonicalProfile){
         $canonical.targetGameVersion=[string]$canonicalProfile.targetGameVersion
@@ -186,19 +249,19 @@ function Write-NativeRunEvidenceManifest {
     $canonicalJson=$canonical|ConvertTo-Json -Depth 12
     $inputDigest=Get-TextSha256 $canonicalJson
     $canonicalJson|Set-Content -LiteralPath (Join-Path $out 'canonical-input.json') -Encoding utf8
-    [ordered]@{schema='native-input-summary/v1';inputDigest=$inputDigest;profileLineage=$script:profileLineage;canonicalInput=$canonical;profileId=if($canonicalProfile){[string]$canonicalProfile.profileId}else{$null};profileDigest=if($canonicalProfile){[string]$canonicalProfile.profileDigest}else{$null};buildId=$m.buildId;buildManifest=(Resolve-Path $buildPath).Path;runKind=$RunKind;replayPath=$ReplayPath;replaySha256=if($ReplayPath -and (Test-Path $ReplayPath)){Get-OptionalFileSha256 $ReplayPath}else{$null}}|
+    [ordered]@{schema='native-input-summary/v1';inputDigest=$inputDigest;profileLineage=$script:profileLineage;collectorLineage=$script:collectorLineage;preflightDigest=$preflightDigest;resolutionDigest=$resolutionDigest;canonicalInput=$canonical;profileId=if($canonicalProfile){[string]$canonicalProfile.profileId}else{$null};profileDigest=if($canonicalProfile){[string]$canonicalProfile.profileDigest}else{$null};buildId=$m.buildId;buildManifest=(Resolve-Path $buildPath).Path;runKind=$RunKind;replayPath=$ReplayPath;replaySha256=if($ReplayPath -and (Test-Path $ReplayPath)){Get-OptionalFileSha256 $ReplayPath}else{$null}}|
         ConvertTo-Json -Depth 16|Set-Content -LiteralPath (Join-Path $out 'input-summary.json') -Encoding utf8
     $retentionClass = if ($RunKind -in @('primary', 'repeat', 'replay', 'failure')) { 'canonical/retained' } else { 'active revalidation' }
     [ordered]@{
         schema='native-run-manifest/v1';runId=[guid]::NewGuid().ToString('N');evidenceKind=$RunKind
         startedUtc=$Started.ToUniversalTime().ToString('o');finishedUtc=$Finished.ToUniversalTime().ToString('o');processId=$ProcessId
-        inputDigest=$inputDigest;profileLineage=$script:profileLineage;canonicalInput=$canonical;profileId=if($canonicalProfile){[string]$canonicalProfile.profileId}else{$null};profileDigest=if($canonicalProfile){[string]$canonicalProfile.profileDigest}else{$null};terminal=$terminal;stop=$stop;errorCode=$errorCode;error=$errorText
+         inputDigest=$inputDigest;profileLineage=$script:profileLineage;collectorLineage=$script:collectorLineage;preflightDigest=$preflightDigest;resolutionDigest=$resolutionDigest;repairedCopyPath=if($RepairedCopyPath){[IO.Path]::GetFullPath($RepairedCopyPath)}else{$null};canonicalInput=$canonical;profileId=if($canonicalProfile){[string]$canonicalProfile.profileId}else{$null};profileDigest=if($canonicalProfile){[string]$canonicalProfile.profileDigest}else{$null};terminal=$terminal;stop=$stop;errorCode=$errorCode;error=$errorText
         lastBoundary=if($result){[string]$result.LastBoundary}else{'process-exit'};lifecycleBoundaries=$kinds
         stateDigest=$stateDigest;rngDigest=$rngDigest;traceDigest=$traceDigest;traceChain=$traceChain;lifecycleDigest=$lifecycleDigest
         routeDigest=Get-OptionalFileSha256 (Join-Path $out 'route.json');choiceDigest=Get-OptionalFileSha256 (Join-Path $out 'choices.json')
         completeStateEvidence=($null-ne$stateDigest);completeRngEvidence=($null-ne$rngDigest);completeTraceEvidence=($null-ne$traceDigest)
         process=[ordered]@{rawExit=$RawExit;watchdogExpired=$TimedOut;reportPresent=($null-ne$Report);exitConsistent=if($Process){[bool]$Process.exitConsistent}else{$false}}
-        evidence=[ordered]@{result='result.json';process='process.json';trace='trace.jsonl';traceSeal='trace-seal.json';finalState='final-state.json';route='route.json';choices='choices.json'}
+        evidence=[ordered]@{result='result.json';process='process.json';trace='trace.jsonl';traceSeal='trace-seal.json';finalState='final-state.json';route='route.json';choices='choices.json';profilePreflight=if($profilePreflight){'profile-preflight.json'}else{$null};dependencyResolution=if($profileResolution){'dependency-resolution.json'}else{$null}}
         failureEvidence=if($stop -notin @('Completed','SliceBoundary')){[ordered]@{status=if($stop -eq 'EnvironmentBlocked'){'EnvironmentBlocked'}else{'RuntimeFailure'};stableErrorCode=$errorCode;inputDigest=$inputDigest;inputPath=if($canonicalProfile){[IO.Path]::GetFullPath($CanonicalProfilePath)}else{(Join-Path $out 'canonical-input.json')};manifestPath='run-manifest.json';evidencePath='process.json';reproduction="run-native-slice.ps1 -BuildManifest '$BuildManifest' -OutputDirectory '$OutputDirectory' -RunKind '$RunKind' -Scenario '$Scenario' -Seed '$Seed'"}}else{$null}
         retention=[ordered]@{
             schema='evidence-retention/v1'
@@ -348,6 +411,9 @@ if($ProcessTimeoutSeconds -gt 120){
 }
 New-Item -ItemType Directory $out|Out-Null
 Copy-Item $buildPath (Join-Path $out 'build-manifest.json')
+if ($profilePreflight) { $profilePreflight | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $out 'profile-preflight.json') -Encoding utf8 }
+if ($profileResolution) { $profileResolution | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $out 'dependency-resolution.json') -Encoding utf8 }
+if ($RepairedCopyPath) { Copy-Item -LiteralPath $RepairedCopyPath -Destination (Join-Path $out 'repaired-copy.bin') -Force }
 $executable=if($m.manifest.executable){$m.manifest.executable}else{'SimulatorLab.NativeRun.dll'}
 $exe=Join-Path $build ('bin/Release/net9.0/'+$executable)
 $arguments=@($exe,$out,$Seed,$ReplayPath,$Control,$Scenario,$Observation,$InputControl,$(if($SolverPlan){$SolverPlan}else{$BranchPlan}))
@@ -355,6 +421,11 @@ $start=[DateTime]::UtcNow
 . (Join-Path $PSScriptRoot 'NativeProcessBudget.ps1')
 $psi=[Diagnostics.ProcessStartInfo]::new('dotnet');$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
 $psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+if($CanonicalProfilePath){$psi.Environment['SIMULATORLAB_NATIVE_PROFILE_PATH']=[IO.Path]::GetFullPath($CanonicalProfilePath)}
+if($profilePreflight){$psi.Environment['SIMULATORLAB_NATIVE_PREFLIGHT_PATH']=[IO.Path]::GetFullPath((Join-Path $out 'profile-preflight.json'))}
+if($profileResolution){$psi.Environment['SIMULATORLAB_NATIVE_RESOLUTION_PATH']=[IO.Path]::GetFullPath((Join-Path $out 'dependency-resolution.json'))}
+if($RepairedCopyPath){$psi.Environment['SIMULATORLAB_NATIVE_REPAIRED_COPY_PATH']=[IO.Path]::GetFullPath((Join-Path $out 'repaired-copy.bin'))}
+if($Collector){$psi.Environment['SIMULATORLAB_NATIVE_COLLECTOR']=$Collector}
 if($env:SIMULATORLAB_KAGUYA_STAGE8 -eq '1'){$psi.Environment['SIMULATORLAB_KAGUYA_OUTPUT']=$out}
 if($env:SIMULATORLAB_MINION_STAGE9 -eq '1'){$psi.Environment['SIMULATORLAB_MINION_OUTPUT']=$out}
 foreach($argument in $arguments){$psi.ArgumentList.Add([string]$argument)}

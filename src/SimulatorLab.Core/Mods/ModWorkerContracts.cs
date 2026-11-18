@@ -30,7 +30,11 @@ public sealed record ModWorkerInput(
     string? WorkerIdentity = null,
     string? AdapterIdentity = null,
     string? CollectorIdentity = null,
-    string? WriteRoot = null);
+    string? WriteRoot = null,
+    string? PreflightReportPath = null,
+    string? RepairedCopyReportPath = null,
+    string? RepairedCopyPath = null,
+    bool RequirePreflight = false);
 
 public sealed record ModWorkerAccessAttempt(string? Operation = null, string? Path = null);
 public sealed record ModWorkerWriteAttempt(string? Operation = null, string? Path = null);
@@ -146,6 +150,52 @@ public sealed record ModWorkerFailureEvidenceV1(
     string RunManifestPath,
     string InputSummaryPath);
 
+/// <summary>Profile-bound preflight evidence handed to the isolated worker.</summary>
+public sealed record ModWorkerPreflightLineageV1(
+    string Schema,
+    string Outcome,
+    string StableCode,
+    string ReportDigest,
+    string ProfileId,
+    string ProfileDigest,
+    string ModId,
+    string SourceAssemblySha256,
+    string? RepairedAssemblySha256,
+    string? RecoveryPointer,
+    bool OriginalBytesPreserved)
+{
+    public const string SchemaName = "mod-worker-preflight-lineage/v1";
+}
+
+/// <summary>Deterministic dependency resolution evidence for a worker run.</summary>
+public sealed record ModWorkerResolutionLineageV1(
+    string Schema,
+    string ProfileId,
+    string ProfileDigest,
+    string ModId,
+    IReadOnlyList<string> DependencyClosure,
+    IReadOnlyList<string> LoadOrder,
+    IReadOnlyList<string> SelectedVariants,
+    string ResolutionDigest)
+{
+    public const string SchemaName = "mod-worker-resolution-lineage/v1";
+}
+
+/// <summary>Collector identity and observed discovery digest for one run.</summary>
+public sealed record ModWorkerCollectorLineageV1(
+    string Schema,
+    string ProfileId,
+    string ProfileDigest,
+    string Worker,
+    string Adapter,
+    string Collector,
+    string DiscoverySchema,
+    string? DiscoveryDigest,
+    string InputDigest)
+{
+    public const string SchemaName = "mod-worker-collector-lineage/v1";
+}
+
 public sealed record ModWorkerRunManifest(
     string Schema,
     string RunId,
@@ -181,6 +231,9 @@ public sealed record ModWorkerRunManifest(
     public ModWorkerProfileLineageV1? ProfileLineage { get; init; }
     public string InputPath { get; init; } = "";
     public ModWorkerFailureEvidenceV1? FailureEvidence { get; init; }
+    public ModWorkerPreflightLineageV1? PreflightLineage { get; init; }
+    public ModWorkerResolutionLineageV1? ResolutionLineage { get; init; }
+    public ModWorkerCollectorLineageV1? CollectorLineage { get; init; }
 }
 
 public static class ModWorkerJson

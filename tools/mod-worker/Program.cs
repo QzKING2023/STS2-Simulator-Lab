@@ -33,6 +33,7 @@ CanonicalInputProfileV1? profile = null;
 ModCatalog? catalog = null;
 DependencyResolution? resolution = null;
 ModWorkerDiscoverySummary? discovery = null;
+ModCompatibilityPreflightV1? preflight = null;
 var blockedAccess = 0;
 var blockedWrites = 0;
 var isolation = new ModWorkerIsolationEvidence(
@@ -88,6 +89,8 @@ try
         if (profile is not null && !string.Equals(catalog.SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
             errors.Add(new(ModWorkerErrorCode.InvalidFormat, snapshot.Manifest, "snapshot manifest digest does not match canonical profile"));
 
+        preflight = LoadPreflight(input, profile, catalog, errors);
+
         if (string.IsNullOrWhiteSpace(input.ModId))
             errors.Add(new(ModWorkerErrorCode.DependencyMissing, "<modId>", "modId is required"));
         else if (catalog.Errors.Count == 0)
@@ -108,7 +111,7 @@ try
 
         var approved = resolution is null || catalog is null
             ? new List<ApprovedFile>()
-            : GetApprovedFiles(catalog, resolution, snapshot.Directory);
+            : GetApprovedFiles(catalog, resolution, snapshot.Directory, preflight, input.RepairedCopyPath, errors);
         ValidateRequestedPaths(input, approved, snapshot.Directory, errors);
         ValidateAccessAttempts(input, approved, snapshot.Directory, errors, ref blockedAccess);
         ValidateWriteAttempts(input, errors, ref blockedWrites);
@@ -128,7 +131,7 @@ try
             BlockedWriteAttempts = blockedWrites,
             AssemblyLoadContextUnloaded = discovery is null || isolation.AssemblyLoadContextUnloaded
         };
-        WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, discovery, isolation, errors, inputDigest!, replaySha, build, logs);
+        WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation, errors, inputDigest!, replaySha, build, logs);
         var exit = errors.Count == 0 ? 0 : (errors.Any(e => e.Code is ModWorkerErrorCode.AccessBlocked or ModWorkerErrorCode.WriteBlocked or ModWorkerErrorCode.EnvironmentBlocked) ? 2 : 1);
         return exit;
     }
@@ -136,7 +139,7 @@ try
     ValidateAccessAttempts(input, [], input.SnapshotDirectory ?? "", errors, ref blockedAccess);
     ValidateWriteAttempts(input, errors, ref blockedWrites);
     isolation = isolation with { BlockedAccessAttempts = blockedAccess, BlockedWriteAttempts = blockedWrites };
-    WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, discovery, isolation, errors, inputDigest ?? Digest(rawInput ?? ""), null, null, logs);
+    WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation, errors, inputDigest ?? Digest(rawInput ?? ""), null, null, logs);
     return errors.Any(e => e.Code == ModWorkerErrorCode.EnvironmentBlocked) ? 2 : 1;
 }
 catch (WorkerFailure ex)
@@ -147,7 +150,7 @@ catch (WorkerFailure ex)
         try
         {
             Directory.CreateDirectory(output);
-            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, discovery, isolation with
+            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation with
             {
                 BlockedAccessAttempts = blockedAccess,
                 BlockedWriteAttempts = blockedWrites
@@ -166,7 +169,7 @@ catch (Exception ex)
         try
         {
             Directory.CreateDirectory(output);
-            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, discovery, isolation with
+            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation with
             {
                 BlockedAccessAttempts = blockedAccess,
                 BlockedWriteAttempts = blockedWrites
@@ -237,6 +240,105 @@ static void ValidateProfileProducerOverrides(ModWorkerInput input, CanonicalInpu
         errors.Add(new(ModWorkerErrorCode.InvalidFormat, "<collectorIdentity>", "collector identity does not match canonical profile producer"));
 }
 
+static ModCompatibilityPreflightV1? LoadPreflight(ModWorkerInput input, CanonicalInputProfileV1? profile, ModCatalog catalog, List<ModWorkerError> errors)
+{
+    if (string.IsNullOrWhiteSpace(input.PreflightReportPath))
+    {
+        if (input.RequirePreflight || profile is not null)
+            errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, "<preflightReportPath>", "profile-bound worker requires a preflight report"));
+        return null;
+    }
+    if (profile is null)
+    {
+        errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, input.PreflightReportPath, "preflight reports require a canonical profile"));
+        return null;
+    }
+    var reportPath = Path.GetFullPath(input.PreflightReportPath);
+    if (IsProtectedPath(reportPath))
+    {
+        errors.Add(new(ModWorkerErrorCode.PathEscape, input.PreflightReportPath, "preflight report must come from the repository evidence root"));
+        return null;
+    }
+    if (!File.Exists(reportPath))
+    {
+        errors.Add(new(ModWorkerErrorCode.MissingFile, input.PreflightReportPath, "preflight report is missing"));
+        return null;
+    }
+    try
+    {
+        var report = JsonSerializer.Deserialize<ModCompatibilityPreflightV1>(File.ReadAllText(reportPath), ModWorkerJson.Options);
+        var classification = ModCompatibilityClassifierV1.Classify(report, profile);
+        if (report is null || !classification.CanContinue)
+        {
+            errors.Add(new(ModWorkerErrorCode.UnsupportedVersion, input.PreflightReportPath,
+                $"preflight stopped: {classification.StableCode}:{classification.Message}"));
+            return report;
+        }
+        if (!string.IsNullOrWhiteSpace(input.ModId) && !string.Equals(report!.ModId, input.ModId, StringComparison.Ordinal))
+            errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.PreflightReportPath, "preflight Mod ID does not match worker input"));
+        if (report!.Outcome == ModCompatibilityOutcomeV1.Repaired && string.IsNullOrWhiteSpace(input.RepairedCopyPath))
+            errors.Add(new(ModWorkerErrorCode.MissingFile, "<repairedCopyPath>", "Repaired preflight requires a repaired-copy path"));
+        var catalogErrors = report!.ValidateAgainstCatalog(catalog, profile);
+        foreach (var error in catalogErrors)
+            errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.PreflightReportPath, error));
+        if (!string.IsNullOrWhiteSpace(input.RepairedCopyReportPath))
+            ValidateRepairedCopyReport(input, report, profile, errors);
+        return report;
+    }
+    catch (JsonException ex)
+    {
+        errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.PreflightReportPath, $"preflight report: {ex.Message}"));
+        return null;
+    }
+}
+
+static void ValidateRepairedCopyReport(ModWorkerInput input, ModCompatibilityPreflightV1 report, CanonicalInputProfileV1 profile, List<ModWorkerError> errors)
+{
+    var path = Path.GetFullPath(input.RepairedCopyReportPath!);
+    if (IsProtectedPath(path) || !File.Exists(path))
+    {
+        errors.Add(new(File.Exists(path) ? ModWorkerErrorCode.PathEscape : ModWorkerErrorCode.MissingFile,
+            input.RepairedCopyReportPath!, File.Exists(path) ? "repaired-copy report is outside the evidence root" : "repaired-copy report is missing"));
+        return;
+    }
+    try
+    {
+        var artifact = JsonSerializer.Deserialize<RepairedCopyArtifactV1>(File.ReadAllText(path), ModWorkerJson.Options);
+        var artifactErrors = artifact?.Validate() ?? ["repaired-copy report is empty"];
+        if (artifactErrors.Count > 0)
+        {
+            foreach (var error in artifactErrors) errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.RepairedCopyReportPath!, error));
+            return;
+        }
+        if (!string.Equals(artifact!.ProfileId, profile.ProfileId, StringComparison.Ordinal) ||
+            !string.Equals(artifact.ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(artifact.ModId, report.ModId, StringComparison.Ordinal) ||
+            !string.Equals(artifact.SourceAssemblySha256, report.SourceAssemblySha256, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(artifact.RepairedAssemblySha256, report.RepairedAssemblySha256, StringComparison.OrdinalIgnoreCase))
+            errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.RepairedCopyReportPath!, "repaired-copy provenance does not match preflight"));
+        if (!string.IsNullOrWhiteSpace(input.RepairedCopyPath))
+        {
+            var supplied = Path.GetFullPath(input.RepairedCopyPath);
+            if (!File.Exists(supplied))
+                errors.Add(new(ModWorkerErrorCode.MissingFile, input.RepairedCopyPath, "repaired-copy bytes are missing"));
+            else
+            {
+                var reportDirectory = new DirectoryInfo(Path.GetDirectoryName(path)!);
+                var pointerSegments = artifact.RecoveryPointer
+                    .Replace('/', Path.DirectorySeparatorChar)
+                    .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+                var cacheRoot = reportDirectory;
+                for (var i = 0; i < pointerSegments.Length - 1 && cacheRoot is not null; i++)
+                    cacheRoot = cacheRoot.Parent!;
+                var expected = cacheRoot is null ? "" : Path.GetFullPath(Path.Combine(cacheRoot.FullName, artifact.RecoveryPointer.Replace('/', Path.DirectorySeparatorChar)));
+                if (!string.Equals(supplied, expected, StringComparison.OrdinalIgnoreCase))
+                    errors.Add(new(ModWorkerErrorCode.PathEscape, input.RepairedCopyPath, "repaired-copy recovery pointer does not match supplied path"));
+            }
+        }
+    }
+    catch (JsonException ex) { errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.RepairedCopyReportPath!, $"repaired-copy report: {ex.Message}")); }
+}
+
 static SnapshotPaths? RequireSnapshot(ModWorkerInput input, CanonicalInputProfileV1? profile, List<ModWorkerError> errors)
 {
     if (profile is null && !string.IsNullOrWhiteSpace(input.TargetGameVersion) && !string.Equals(input.TargetGameVersion, ModCatalogConstants.TargetGameVersion, StringComparison.Ordinal) &&
@@ -284,7 +386,8 @@ static SnapshotPaths? RequireSnapshot(ModWorkerInput input, CanonicalInputProfil
     return new SnapshotPaths(directory, expectedManifest);
 }
 
-static List<ApprovedFile> GetApprovedFiles(ModCatalog catalog, DependencyResolution resolution, string snapshotDirectory)
+static List<ApprovedFile> GetApprovedFiles(ModCatalog catalog, DependencyResolution resolution, string snapshotDirectory,
+    ModCompatibilityPreflightV1? preflight, string? repairedCopyPath, List<ModWorkerError> errors)
 {
     var result = new List<ApprovedFile>();
     foreach (var modId in resolution.LoadOrder)
@@ -300,12 +403,35 @@ static List<ApprovedFile> GetApprovedFiles(ModCatalog catalog, DependencyResolut
             result.Add(new(modId, manifest.Source.SnapshotRelativeRoot, file, kind) { SnapshotDirectory = snapshotDirectory });
         }
     }
-    return result
+    var approved = result
         .GroupBy(x => FullPathFromApproved(x), StringComparer.OrdinalIgnoreCase)
         .Select(group => group.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.File.RelativePath, StringComparer.Ordinal).First())
         .OrderBy(x => x.ModId, StringComparer.Ordinal)
         .ThenBy(x => x.File.RelativePath, StringComparer.Ordinal)
         .ToList();
+    if (preflight?.Outcome == ModCompatibilityOutcomeV1.Repaired && !string.IsNullOrWhiteSpace(repairedCopyPath))
+    {
+        var candidates = approved.Where(x => x.ModId == preflight.ModId &&
+            x.File.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.File.Sha256, preflight.SourceAssemblySha256, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (candidates.Count != 1)
+        {
+            errors.Add(new(ModWorkerErrorCode.UnsupportedVersion, preflight.ModId,
+                "repaired-copy source digest does not identify exactly one approved assembly"));
+        }
+        else
+        {
+            var repaired = Path.GetFullPath(repairedCopyPath);
+            approved = approved.Select(x => ReferenceEquals(x, candidates[0])
+                ? x with { ResolvedPath = repaired, ExpectedSha256 = preflight.RepairedAssemblySha256 }
+                : x).ToList();
+        }
+    }
+    else if (!string.IsNullOrWhiteSpace(repairedCopyPath))
+    {
+        errors.Add(new(ModWorkerErrorCode.InvalidFormat, "<repairedCopyPath>", "a repaired-copy path requires a Repaired preflight outcome"));
+    }
+    return approved;
 }
 
 static void ValidateRequestedPaths(ModWorkerInput input, IReadOnlyList<ApprovedFile> approved, string snapshotDirectory, List<ModWorkerError> errors)
@@ -475,12 +601,12 @@ static void ValidateFile(ApprovedFile entry, string path, List<ModWorkerError> e
 {
     if (!File.Exists(path)) { errors.Add(new(ModWorkerErrorCode.MissingFile, entry.File.RelativePath, "approved snapshot file is missing")); return; }
     var info = new FileInfo(path);
-    if (info.Length != entry.File.Length) { errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, $"approved file length mismatch expected={entry.File.Length} actual={info.Length}")); return; }
+    if (entry.ExpectedLength is long expectedLength && info.Length != expectedLength) { errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, $"approved file length mismatch expected={expectedLength} actual={info.Length}")); return; }
     var hash = Sha256(path);
-    if (!string.Equals(hash, entry.File.Sha256, StringComparison.OrdinalIgnoreCase)) errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, "approved file SHA-256 mismatch"));
+    if (!string.Equals(hash, entry.ExpectedSha256 ?? entry.File.Sha256, StringComparison.OrdinalIgnoreCase)) errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, "approved file SHA-256 mismatch"));
 }
 
-static void WriteOutputs(string output, string runId, DateTimeOffset started, ModWorkerInput input, string inputPath, CanonicalInputProfileV1? profile, ModCatalog? catalog, DependencyResolution? resolution, ModWorkerDiscoverySummary? discovery, ModWorkerIsolationEvidence isolation, IReadOnlyList<ModWorkerError> errors, string inputDigest, string? replaySha, BuildEvidence? build, List<string> logs)
+static void WriteOutputs(string output, string runId, DateTimeOffset started, ModWorkerInput input, string inputPath, CanonicalInputProfileV1? profile, ModCatalog? catalog, DependencyResolution? resolution, ModCompatibilityPreflightV1? preflight, ModWorkerDiscoverySummary? discovery, ModWorkerIsolationEvidence isolation, IReadOnlyList<ModWorkerError> errors, string inputDigest, string? replaySha, BuildEvidence? build, List<string> logs)
 {
     var finished = DateTimeOffset.UtcNow;
     var status = errors.Count == 0 ? "succeeded" : errors.Any(e => e.Code is ModWorkerErrorCode.AccessBlocked or ModWorkerErrorCode.WriteBlocked or ModWorkerErrorCode.EnvironmentBlocked) ? "blocked" : "failed";
@@ -511,6 +637,37 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         inputPath,
         "run-manifest.json",
         "input-summary.json");
+    var preflightLineage = profile is null || preflight is null ? null : new ModWorkerPreflightLineageV1(
+        ModWorkerPreflightLineageV1.SchemaName,
+        preflight.Outcome.ToString(),
+        ModCompatibilityClassifierV1.Classify(preflight, profile).StableCode,
+        preflight.ReportDigest,
+        profile.ProfileId,
+        profile.ProfileDigest,
+        preflight.ModId,
+        preflight.SourceAssemblySha256,
+        preflight.RepairedAssemblySha256,
+        input.RepairedCopyPath,
+        preflight.OriginalBytesPreserved);
+    var resolutionLineage = profile is null || resolution is null ? null : new ModWorkerResolutionLineageV1(
+        ModWorkerResolutionLineageV1.SchemaName,
+        profile.ProfileId,
+        profile.ProfileDigest,
+        input.ModId ?? "<missing>",
+        resolution.DependencyClosure.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
+        resolution.LoadOrder.ToArray(),
+        resolution.SelectedVariants.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.RelativeDirectory, StringComparer.Ordinal).Select(x => $"{x.ModId}:{x.TargetGameVersion}:{x.RelativeDirectory}").ToArray(),
+        Digest(JsonSerializer.Serialize(new { resolution.DependencyClosure, resolution.LoadOrder, resolution.SelectedVariants }, ModWorkerJson.Options)));
+    var collectorLineage = profile is null ? null : new ModWorkerCollectorLineageV1(
+        ModWorkerCollectorLineageV1.SchemaName,
+        profile.ProfileId,
+        profile.ProfileDigest,
+        profile.Producers.Worker,
+        profile.Producers.Adapter,
+        profile.Producers.Collector,
+        discovery?.Schema ?? "mod-worker-discovery/v1",
+        discovery?.Digest,
+        inputDigest);
     var manifest = new ModWorkerRunManifest(WorkerSchema, runId, Environment.ProcessId, started.ToString("O"), finished.ToString("O"), status, exit,
         profile?.TargetGameVersion ?? input.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion, input.Seed,
         catalog?.SnapshotId ?? profile?.SnapshotId ?? Path.GetFileName(input.SnapshotDirectory ?? ""), catalog?.SnapshotContentSha256 ?? profile?.SnapshotContentSha256 ?? "", input.ModId ?? "<missing>",
@@ -530,7 +687,10 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         StableErrorCode = stableErrorCode,
         ProfileLineage = lineage,
         InputPath = inputPath,
-        FailureEvidence = failureEvidence
+        FailureEvidence = failureEvidence,
+        PreflightLineage = preflightLineage,
+        ResolutionLineage = resolutionLineage,
+        CollectorLineage = collectorLineage
     };
     if (!string.IsNullOrWhiteSpace(input.BuildManifestPath) && File.Exists(input.BuildManifestPath))
         File.Copy(input.BuildManifestPath, Path.Combine(output, "build-manifest.json"), overwrite: false);
@@ -558,15 +718,20 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         writeAttemptCount = (input.WriteAttempts ?? []).Count,
         buildId = build?.BuildId,
         buildContentKey = build?.ContentKey,
-        replaySha256 = replaySha
+        replaySha256 = replaySha,
+        preflightLineage,
+        resolutionLineage,
+        collectorLineage
     };
     WriteJson(Path.Combine(output, "input-summary.json"), inputSummary);
     logs.Add($"worker-end status={status} exit={exit} blockedAccess={isolation.BlockedAccessAttempts} blockedWrites={isolation.BlockedWriteAttempts}");
     File.WriteAllLines(Path.Combine(output, "worker.log"), logs, new UTF8Encoding(false));
 }
 
-static string FullPath(string snapshotDirectory, ApprovedFile entry) => Path.GetFullPath(Path.Combine(snapshotDirectory, entry.SnapshotRelativeRoot, entry.File.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
-static string FullPathFromApproved(ApprovedFile entry) => Path.GetFullPath(Path.Combine(entry.SnapshotDirectory, entry.SnapshotRelativeRoot, entry.File.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+static string FullPath(string snapshotDirectory, ApprovedFile entry) => entry.ResolvedPath is not null
+    ? Path.GetFullPath(entry.ResolvedPath)
+    : Path.GetFullPath(Path.Combine(snapshotDirectory, entry.SnapshotRelativeRoot, entry.File.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+static string FullPathFromApproved(ApprovedFile entry) => FullPath(entry.SnapshotDirectory, entry);
 static string Sha256(string path)
 {
     using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
@@ -683,6 +848,9 @@ sealed record SnapshotPaths(string Directory, string Manifest);
 sealed record ApprovedFile(string ModId, string SnapshotRelativeRoot, ModFileSummary File, string Kind)
 {
     public string SnapshotDirectory { get; init; } = "";
+    public string? ResolvedPath { get; init; }
+    public string? ExpectedSha256 { get; init; }
+    public long? ExpectedLength { get; init; }
 }
 sealed record AssemblyMetadataEvidence(
     ApprovedFile Entry,
