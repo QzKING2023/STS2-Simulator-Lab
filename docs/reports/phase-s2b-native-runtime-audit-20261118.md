@@ -3,7 +3,7 @@
 Date: 2026-11-18 (Asia/Shanghai)
 Scope: current `0.113.1` native build/run evidence, Godot initialization, process crashes, and stable runtime classifications.
 
-Canonical profile: sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1, digest 20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067. The older b2bbf9d... build artifacts are retained as affected evidence; they do not establish current-profile runtime success.
+Canonical profile: sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1, digest 20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067. The older b2bbf9d... build artifacts are retained as affected evidence; they do not establish current-profile runtime success.
 
 ## Classification
 
