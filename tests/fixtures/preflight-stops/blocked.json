@@ -1,0 +1,16 @@
+{
+  "schema": "mod-compatibility-fixture/v1",
+  "fixtureId": "blocked",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
+  "kind": "Foundation",
+  "outcome": "Blocked",
+  "expectedOutcome": "Blocked",
+  "canContinue": false,
+  "stableCode": "PREFLIGHT-BLOCKED-001",
+  "reproductionInput": "tests/fixtures/preflight-stops/blocked.json",
+  "evidencePath": ".build/evidence/stage2b/blocked.json",
+  "followUpScope": "Close the shared foundation prerequisite before running this Mod.",
+  "member": "BaseLib.Foundation",
+  "message": "A required foundation prerequisite is unresolved."
+}

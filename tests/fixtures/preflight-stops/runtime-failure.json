@@ -1,0 +1,16 @@
+{
+  "schema": "mod-compatibility-fixture/v1",
+  "fixtureId": "runtime-failure",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
+  "kind": "Native",
+  "outcome": "RuntimeFailure",
+  "expectedOutcome": "RuntimeFailure",
+  "canContinue": false,
+  "stableCode": "PREFLIGHT-RUNTIME-001",
+  "reproductionInput": "tests/fixtures/preflight-stops/runtime-failure.json",
+  "evidencePath": ".build/evidence/stage2b/runtime-failure.json",
+  "followUpScope": "Reproduce the isolated loader failure before retrying the runner.",
+  "member": "NativeLoader.Initialize",
+  "message": "The isolated compatibility process failed before the runner boundary."
+}

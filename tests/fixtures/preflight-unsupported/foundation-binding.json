@@ -1,7 +1,12 @@
 {
+  "schema": "mod-compatibility-fixture/v1",
   "fixtureId": "foundation-binding",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
   "kind": "Foundation",
   "outcome": "Unsupported",
+  "expectedOutcome": "Unsupported",
+  "canContinue": false,
   "stableCode": "PREFLIGHT-FOUNDATION-001",
   "reproductionInput": "tests/fixtures/preflight-unsupported/foundation-binding.json",
   "evidencePath": ".build/evidence/stage3/foundation-binding.json",

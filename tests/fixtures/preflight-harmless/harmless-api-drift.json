@@ -1,0 +1,22 @@
+{
+  "schema": "mod-compatibility-fixture/v1",
+  "fixtureId": "harmless-api-drift",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
+  "kind": "RenamedApi",
+  "outcome": "Repaired",
+  "expectedOutcome": "Repaired",
+  "canContinue": true,
+  "stableCode": "PREFLIGHT-REPAIRED-001",
+  "reproductionInput": "tests/fixtures/stage3-cache/harmless-api-drift.source",
+  "evidencePath": ".build/evidence/stage3/harmless-api-drift.json",
+  "followUpScope": "Replay the profile-bound rename before loading the repaired copy.",
+  "sourceToken": "old.api.member",
+  "targetToken": "new.api.member",
+  "sourceDigest": "76686438b17aa3df137f3cba2bbf6fb8419e7d329bb36ee1a7c42232f54672bc",
+  "repairedDigest": "c9ea351cd6e36ef51a46b2b18b23bbf25797336db0daf7d423be5b880f8c031f",
+  "expectedOutput": "new.api.member\n",
+  "ruleId": "fixture-renamed-api",
+  "ruleKind": "RenamedApi",
+  "description": "Synthetic text fixture for an independent renamed API repair seam."
+}

@@ -132,6 +132,8 @@ var s1RegressionFailures = S1RegressionChecks.Run(
     File.ReadAllText(Path.Combine("tests", "fixtures", "s1-source-evidence.json")),
     File.ReadAllText(Path.Combine("tests", "fixtures", "s1-runtime-data-profiles.json")));
 Check("S1A-S1C profile contract regressions", s1RegressionFailures.Count == 0);
+var s2RegressionFailures = S2RegressionChecks.Run(profile);
+Check("S2A-S2C rule registry, classifier, and fixture regressions", s2RegressionFailures.Count == 0);
 var profileManifest = new RunManifestV1
 {
     RunId = "profile-fixture",

@@ -1,7 +1,12 @@
 {
+  "schema": "mod-compatibility-fixture/v1",
   "fixtureId": "legacy-il-transpiler",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
   "kind": "Transpiler",
   "outcome": "Unsupported",
+  "expectedOutcome": "Unsupported",
+  "canContinue": false,
   "stableCode": "PREFLIGHT-IL-001",
   "reproductionInput": "tests/fixtures/preflight-unsupported/legacy-il-transpiler.json",
   "evidencePath": ".build/evidence/stage3/legacy-il-transpiler.json",

@@ -1,7 +1,12 @@
 {
+  "schema": "mod-compatibility-fixture/v1",
   "fixtureId": "resource-native-extension",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
   "kind": "Resource",
   "outcome": "Unsupported",
+  "expectedOutcome": "Unsupported",
+  "canContinue": false,
   "stableCode": "PREFLIGHT-RESOURCE-001",
   "reproductionInput": "tests/fixtures/preflight-unsupported/resource-native-extension.json",
   "evidencePath": ".build/evidence/stage3/resource-native-extension.json",

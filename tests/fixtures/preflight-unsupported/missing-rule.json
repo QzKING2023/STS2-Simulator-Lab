@@ -1,0 +1,16 @@
+{
+  "schema": "mod-compatibility-fixture/v1",
+  "fixtureId": "missing-rule",
+  "sourceGameVersion": "0.111.0",
+  "targetGameVersion": "0.113.1",
+  "kind": "RenamedApi",
+  "outcome": "Unsupported",
+  "expectedOutcome": "Unsupported",
+  "canContinue": false,
+  "stableCode": "PREFLIGHT-RULE-001",
+  "reproductionInput": "tests/fixtures/preflight-unsupported/missing-rule.json",
+  "evidencePath": ".build/evidence/stage2a/missing-rule.json",
+  "followUpScope": "Register and validate an applicable rule before retrying the preflight.",
+  "member": "Unknown.Api",
+  "message": "No registered rule applies to the declared source and target family."
+}
