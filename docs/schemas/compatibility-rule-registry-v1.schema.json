@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simulatorlab.local/schema/compatibility-rule-registry-v1.schema.json",
+  "title": "SimulatorLab compatibility rule registry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "registryId", "registryVersion", "profileId", "profileDigest", "registryDigest", "rules"],
+  "properties": {
+    "schema": { "const": "compatibility-rule-registry/v1" },
+    "registryId": { "$ref": "#/$defs/identity" },
+    "registryVersion": { "$ref": "#/$defs/semver" },
+    "profileId": { "minLength": 1 },
+    "profileDigest": { "$ref": "#/$defs/sha256" },
+    "registryDigest": { "$ref": "#/$defs/sha256" },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "identity": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "operator"],
+      "properties": {
+        "key": { "minLength": 1 },
+        "operator": { "enum": ["Equals", "Exists", "Contains"] },
+        "value": { "type": "string" }
+      }
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceVersions", "targetVersions", "requiredSourceEvidenceKind"],
+      "properties": {
+        "sourceVersions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/semver" }, "uniqueItems": true },
+        "targetVersions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/semver" }, "uniqueItems": true },
+        "requiredCapabilities": { "type": "array", "items": { "minLength": 1 }, "uniqueItems": true },
+        "requiredManifestFields": { "type": "array", "items": { "minLength": 1 }, "uniqueItems": true },
+        "requiredSourceEvidenceKind": { "enum": ["manifest", "compat-target", "assembly"] },
+        "conditions": { "type": "array", "items": { "$ref": "#/$defs/condition" }, "uniqueItems": true }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "ruleVersion", "sourceFamily", "targetFamily", "kind", "applicability", "risk", "inputDigest", "outputDigest", "changeSummary", "evidenceRefs"],
+      "properties": {
+        "ruleId": { "$ref": "#/$defs/identity" },
+        "ruleVersion": { "$ref": "#/$defs/semver" },
+        "sourceFamily": { "$ref": "#/$defs/identity" },
+        "targetFamily": { "$ref": "#/$defs/identity" },
+        "kind": { "enum": ["Api", "Metadata", "LoadingPath", "HarmonyTarget", "ResourceMapping"] },
+        "applicability": { "$ref": "#/$defs/applicability" },
+        "risk": { "enum": ["Low", "Medium", "High", "Critical"] },
+        "inputDigest": { "$ref": "#/$defs/sha256" },
+        "outputDigest": { "$ref": "#/$defs/sha256" },
+        "changeSummary": { "minLength": 1 },
+        "evidenceRefs": { "type": "array", "minItems": 1, "items": { "minLength": 1 }, "uniqueItems": true }
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schema": "compatibility-rule-registry/v1",
+  "registryId": "sts2-01131-compatibility-rules",
+  "registryVersion": "1.0.0",
+  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+  "profileDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "registryDigest": "5f39d06bfa5e6a0f517ac381ae6b8f601bfc145cbaaa701abe27c713f4b23b07",
+  "rules": [
+    {
+      "ruleId": "api-card-selection",
+      "ruleVersion": "1.0.0",
+      "sourceFamily": "sts2-0.111.x",
+      "targetFamily": "sts2-0.113.x",
+      "kind": "Api",
+      "applicability": {
+        "sourceVersions": ["0.111.0"],
+        "targetVersions": ["0.113.0", "0.113.1"],
+        "requiredCapabilities": ["declarative-api"],
+        "requiredManifestFields": ["source_game_version"],
+        "requiredSourceEvidenceKind": "manifest",
+        "conditions": [
+          {"key": "assembly.nativeExtension", "operator": "Equals", "value": "false"}
+        ]
+      },
+      "risk": "Low",
+      "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outputDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "changeSummary": "Map the declared card-selection API name without rewriting IL.",
+      "evidenceRefs": ["fixture/harmless-api-drift-v1"]
+    },
+    {
+      "ruleId": "harmony-merchant-target",
+      "ruleVersion": "1.0.0",
+      "sourceFamily": "sts2-0.111.x",
+      "targetFamily": "sts2-0.113.x",
+      "kind": "HarmonyTarget",
+      "applicability": {
+        "sourceVersions": ["0.111.0"],
+        "targetVersions": ["0.113.1"],
+        "requiredCapabilities": ["harmony-target-declaration"],
+        "requiredSourceEvidenceKind": "compat-target"
+      },
+      "risk": "Medium",
+      "inputDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "outputDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "changeSummary": "Resolve a renamed merchant Harmony target from explicit metadata.",
+      "evidenceRefs": ["fixture/harmony-target-v1"]
+    }
+  ]
+}
