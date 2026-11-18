@@ -1,0 +1,9 @@
+{
+  "schema": "source-version-evidence/v1",
+  "evidence": [
+    { "kind": "manifest", "value": "0.111.0" },
+    { "kind": "compat-target", "value": "0.111.0" },
+    { "kind": "assembly", "value": "0.111.0" }
+  ],
+  "unknownOutcome": "Unsupported"
+}

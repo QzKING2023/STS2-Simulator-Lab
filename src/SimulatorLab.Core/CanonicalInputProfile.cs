@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace SimulatorLab.Core;
@@ -52,6 +53,19 @@ public sealed record CanonicalInputProfileV1
     public string Configuration { get; init; } = "";
     public IReadOnlyList<string> Seeds { get; init; } = [];
     public CanonicalInputProducerLineageV1 Producers { get; init; } = new();
+    /// <summary>Optional for retained historical profiles; required together with DataProfile for new cross-version profiles.</summary>
+    public RuntimeCompatibilityFamilyV1? RuntimeFamily { get; init; }
+    /// <summary>Patch-specific data identity. Runtime family membership never substitutes for this value.</summary>
+    public DataProfileV1? DataProfile { get; init; }
+    /// <summary>Independent adapter producer version, kept separate from the runtime family ID.</summary>
+    public string? AdapterVersion { get; init; }
+
+    [JsonIgnore]
+    public string? RuntimeFamilyId => RuntimeFamily?.FamilyId;
+    [JsonIgnore]
+    public string? DataProfileId => DataProfile?.ProfileId;
+    [JsonIgnore]
+    public string? DataProfileDigest => DataProfile?.ContentDigest;
 
     public CanonicalInputProfileV1 WithComputedDigest() => this with { ProfileDigest = ComputeDigest() };
 
@@ -81,6 +95,16 @@ public sealed record CanonicalInputProfileV1
         ValidateUnique(errors, DependencyClosure, "dependency closure");
         ValidateUnique(errors, Seeds, "seed set");
         errors.AddRange(Producers.Validate());
+        if (RuntimeFamily is not null)
+            errors.AddRange(RuntimeFamily.Validate(TargetGameVersion));
+        if (DataProfile is not null)
+            errors.AddRange(DataProfile.Validate(TargetGameVersion));
+        if ((RuntimeFamily is null) != (DataProfile is null))
+            errors.Add("Runtime family and data profile must be supplied together for a cross-version profile.");
+        if (RuntimeFamily is not null && !string.Equals(AdapterVersion, RuntimeFamily.AdapterVersion, StringComparison.Ordinal))
+            errors.Add("Profile adapter version does not match the runtime family adapter version.");
+        if (RuntimeFamily is not null && string.IsNullOrWhiteSpace(AdapterVersion))
+            errors.Add("Profile adapter version is missing.");
         if (requireDigest)
         {
             if (!IsSha256(ProfileDigest)) errors.Add("Profile digest is missing or malformed.");

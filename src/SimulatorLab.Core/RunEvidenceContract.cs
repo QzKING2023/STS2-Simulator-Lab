@@ -53,6 +53,10 @@ public sealed record RunEvidenceLineageV1
     public string SnapshotId { get; init; } = "";
     public string SnapshotContentSha256 { get; init; } = "";
     public string SnapshotManifestSha256 { get; init; } = "";
+    public string? RuntimeFamilyId { get; init; }
+    public string? DataProfileId { get; init; }
+    public string? DataProfileDigest { get; init; }
+    public string? AdapterVersion { get; init; }
     public CanonicalInputProducerLineageV1 ProducerLineage { get; init; } = new();
 
     public static RunEvidenceLineageV1 From(CanonicalRunInputV1 input)
@@ -71,6 +75,10 @@ public sealed record RunEvidenceLineageV1
             SnapshotId = input.SnapshotId,
             SnapshotContentSha256 = input.SnapshotContentSha256,
             SnapshotManifestSha256 = input.SnapshotManifestSha256,
+            RuntimeFamilyId = input.RuntimeFamilyId,
+            DataProfileId = input.DataProfileId,
+            DataProfileDigest = input.DataProfileDigest,
+            AdapterVersion = input.AdapterVersion,
             ProducerLineage = input.ProducerLineage,
         };
     }
@@ -88,6 +96,7 @@ public sealed record RunEvidenceLineageV1
         if (string.IsNullOrWhiteSpace(SnapshotId)) errors.Add("Run evidence snapshot ID is missing.");
         if (!CanonicalInputProfileV1.IsSha256(SnapshotContentSha256)) errors.Add("Run evidence snapshot content digest is missing or malformed.");
         if (!CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256)) errors.Add("Run evidence snapshot manifest digest is missing or malformed.");
+        ValidatePatchLineage(errors, RuntimeFamilyId, DataProfileId, DataProfileDigest, AdapterVersion);
         errors.AddRange(ProducerLineage.Validate());
 
         if (!string.Equals(ProfileId, input.ProfileId, StringComparison.Ordinal)) errors.Add("Run evidence profile ID does not match canonical input.");
@@ -99,6 +108,10 @@ public sealed record RunEvidenceLineageV1
         if (!string.Equals(SnapshotContentSha256, input.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot content digest does not match canonical input.");
         if (!string.Equals(SnapshotManifestSha256, input.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot manifest digest does not match canonical input.");
         if (!ProducerLineage.Equals(input.ProducerLineage)) errors.Add("Run evidence producer lineage does not match canonical input.");
+        CompareOptional(errors, RuntimeFamilyId, input.RuntimeFamilyId, "runtime family ID");
+        CompareOptional(errors, DataProfileId, input.DataProfileId, "data profile ID");
+        CompareOptional(errors, DataProfileDigest, input.DataProfileDigest, "data profile digest");
+        CompareOptional(errors, AdapterVersion, input.AdapterVersion, "adapter version");
         return errors;
     }
 
@@ -111,6 +124,7 @@ public sealed record RunEvidenceLineageV1
         if (MainAssemblyHash <= 0) errors.Add("Run evidence main assembly hash is missing or invalid.");
         if (!CanonicalInputProfileV1.IsSha256(SnapshotContentSha256)) errors.Add("Run evidence snapshot content digest is missing or malformed.");
         if (!CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256)) errors.Add("Run evidence snapshot manifest digest is missing or malformed.");
+        ValidatePatchLineage(errors, RuntimeFamilyId, DataProfileId, DataProfileDigest, AdapterVersion);
         errors.AddRange(ProducerLineage.Validate());
         errors.AddRange(profile.Validate());
         if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("Run evidence profile ID does not match canonical profile.");
@@ -122,7 +136,27 @@ public sealed record RunEvidenceLineageV1
         if (!string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot content digest does not match canonical profile.");
         if (!string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot manifest digest does not match canonical profile.");
         if (!ProducerLineage.Equals(profile.Producers)) errors.Add("Run evidence producer lineage does not match canonical profile.");
+        CompareOptional(errors, RuntimeFamilyId, profile.RuntimeFamilyId, "runtime family ID");
+        CompareOptional(errors, DataProfileId, profile.DataProfileId, "data profile ID");
+        CompareOptional(errors, DataProfileDigest, profile.DataProfileDigest, "data profile digest");
+        CompareOptional(errors, AdapterVersion, profile.AdapterVersion, "adapter version");
         return errors;
+    }
+
+    private static void ValidatePatchLineage(List<string> errors, string? familyId, string? dataId, string? dataDigest, string? adapterVersion)
+    {
+        bool any = familyId is not null || dataId is not null || dataDigest is not null || adapterVersion is not null;
+        if (!any) return;
+        if (string.IsNullOrWhiteSpace(familyId)) errors.Add("Run evidence runtime family ID is missing.");
+        if (string.IsNullOrWhiteSpace(dataId)) errors.Add("Run evidence data profile ID is missing.");
+        if (!CanonicalInputProfileV1.IsSha256(dataDigest ?? "")) errors.Add("Run evidence data profile digest is missing or malformed.");
+        if (string.IsNullOrWhiteSpace(adapterVersion)) errors.Add("Run evidence adapter version is missing.");
+    }
+
+    private static void CompareOptional(List<string> errors, string? actual, string? expected, string label)
+    {
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+            errors.Add($"Run evidence {label} does not match canonical input.");
     }
 }
 
@@ -151,6 +185,10 @@ public sealed record CanonicalRunInputV1
     public string Configuration { get; init; } = "";
     public string Adapter { get; init; } = "native-run/v1";
     public string Collector { get; init; } = "";
+    public string? RuntimeFamilyId { get; init; }
+    public string? DataProfileId { get; init; }
+    public string? DataProfileDigest { get; init; }
+    public string? AdapterVersion { get; init; }
 
     public List<string> Validate()
     {
@@ -170,6 +208,14 @@ public sealed record CanonicalRunInputV1
         if (string.IsNullOrWhiteSpace(Seed)) errors.Add("Run seed is missing.");
         if (string.IsNullOrWhiteSpace(WorkerIdentity) || string.IsNullOrWhiteSpace(Adapter) || string.IsNullOrWhiteSpace(Collector))
             errors.Add("Worker, adapter, and collector identities are required.");
+        bool hasPatchLineage = RuntimeFamilyId is not null || DataProfileId is not null || DataProfileDigest is not null || AdapterVersion is not null;
+        if (hasPatchLineage)
+        {
+            if (string.IsNullOrWhiteSpace(RuntimeFamilyId)) errors.Add("Runtime family ID is required when patch lineage is present.");
+            if (string.IsNullOrWhiteSpace(DataProfileId)) errors.Add("Data profile ID is required when patch lineage is present.");
+            if (!IsSha256(DataProfileDigest ?? "")) errors.Add("Data profile digest is required when patch lineage is present.");
+            if (string.IsNullOrWhiteSpace(AdapterVersion)) errors.Add("Adapter version is required when patch lineage is present.");
+        }
         if (DependencyClosure.Any(string.IsNullOrWhiteSpace) || DependencyClosure.Distinct(StringComparer.Ordinal).Count() != DependencyClosure.Count)
             errors.Add("Dependency closure contains missing or duplicate identities.");
         if (ProfileId is not null || ProfileDigest is not null || ProducerLineage is not null)
@@ -216,6 +262,14 @@ public sealed record CanonicalRunInputV1
             errors.Add("Canonical input seed is not declared by the supplied profile.");
         if (!string.Equals(Configuration, profile.Configuration, StringComparison.Ordinal))
             errors.Add("Canonical input configuration does not match the supplied profile.");
+        if (!string.Equals(RuntimeFamilyId, profile.RuntimeFamilyId, StringComparison.Ordinal))
+            errors.Add("Canonical input runtime family does not match the supplied profile.");
+        if (!string.Equals(DataProfileId, profile.DataProfileId, StringComparison.Ordinal))
+            errors.Add("Canonical input data profile does not match the supplied profile.");
+        if (!string.Equals(DataProfileDigest, profile.DataProfileDigest, StringComparison.OrdinalIgnoreCase))
+            errors.Add("Canonical input data profile digest does not match the supplied profile.");
+        if (!string.Equals(AdapterVersion, profile.AdapterVersion, StringComparison.Ordinal))
+            errors.Add("Canonical input adapter version does not match the supplied profile.");
         if (ProducerLineage is null || !ProducerLineage.Equals(profile.Producers))
             errors.Add("Canonical input producer lineage does not match the supplied profile.");
 
@@ -261,6 +315,10 @@ public sealed record CanonicalRunInputV1
             Configuration = configuration,
             Adapter = adapter,
             Collector = collector,
+            RuntimeFamilyId = profile.RuntimeFamilyId,
+            DataProfileId = profile.DataProfileId,
+            DataProfileDigest = profile.DataProfileDigest,
+            AdapterVersion = profile.AdapterVersion,
         };
     }
 

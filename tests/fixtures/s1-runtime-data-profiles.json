@@ -1,0 +1,7 @@
+{
+  "schema": "runtime-family-data-profile/v1",
+  "profiles": [
+    { "targetGameVersion": "0.113.0", "runtimeFamily": "0.113.x", "dataProfile": "sts2-data-0.113.0" },
+    { "targetGameVersion": "0.113.1", "runtimeFamily": "0.113.x", "dataProfile": "sts2-data-0.113.1" }
+  ]
+}

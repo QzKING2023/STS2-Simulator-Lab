@@ -125,6 +125,13 @@ var profileRun = CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "LAB_
 Check("profile-bound canonical run accepts 0.113.1", profileRun.Validate().Count == 0 && profileRun.TargetGameVersion == "0.113.1" && profileRun.ProfileId == profile.ProfileId);
 var profileLineage = RunEvidenceLineageV1.From(profileRun);
 Check("profile lineage copies canonical build and producer identity", profileLineage.Validate(profileRun).Count == 0 && profileLineage.MainAssemblyHash == profile.MainAssemblyHash && profileLineage.ProducerLineage.Equals(profile.Producers));
+var s1RegressionFailures = S1RegressionChecks.Run(
+    profile,
+    profileRun,
+    profileLineage,
+    File.ReadAllText(Path.Combine("tests", "fixtures", "s1-source-evidence.json")),
+    File.ReadAllText(Path.Combine("tests", "fixtures", "s1-runtime-data-profiles.json")));
+Check("S1A-S1C profile contract regressions", s1RegressionFailures.Count == 0);
 var profileManifest = new RunManifestV1
 {
     RunId = "profile-fixture",
@@ -177,6 +184,9 @@ Check("real profile reports RandomForeseer exact variant gap", realFoundationRes
 Check("real profile does not promote unsupported exact variants", !realFoundationResolution.IsSuccess && realFoundationResolution.SelectedVariants.All(v => v.TargetGameVersion == realProfile.TargetGameVersion));
 var currentProfilePath = Path.Combine("docs", "reports", "phase0-canonical-input-profile-01131-current.json");
 var currentProfile = CanonicalInputProfileV1.FromJson(File.ReadAllText(currentProfilePath));
+var s1ProfilePath = Path.Combine("docs", "reports", "phase1-canonical-input-profile-01131-s1.json");
+var s1Profile = CanonicalInputProfileV1.FromJson(File.ReadAllText(s1ProfilePath));
+Check("S1 profile carries family/data/adapter lineage", s1Profile.Validate().Count == 0 && s1Profile.RuntimeFamilyId == "sts2-0.113.x" && s1Profile.DataProfileId == "sts2-data-0.113.1" && s1Profile.AdapterVersion == "native-run/0.113.x");
 var currentSnapshotRoot = Path.Combine("local-mods", currentProfile.SnapshotId);
 var currentSnapshotManifest = currentSnapshotRoot + ".manifest.json";
 var currentCatalog = ModCatalogParser.Parse(currentSnapshotRoot, currentSnapshotManifest, currentProfile);
@@ -612,6 +622,9 @@ Check("mod catalog fixes target game version", modCatalogA.TargetGameVersion == 
 Check("mod catalog recognizes BaseLib RitsuLib MinionLib Watcher", new[] { "BaseLib", "STS2-RitsuLib", "MinionLib", "Watcher" }.All(id => modCatalogA.Manifests.Any(m => m.ModId == id)));
 Check("mod catalog selects all RitsuLib compatibility directories", modCatalogA.Manifests.Single(m => m.ModId == "STS2-RitsuLib").CompatibilityVariants.Select(v => v.TargetGameVersion).SequenceEqual(new[] { "0.107.1", "0.109.0", "0.110.0", "0.111.0" }));
 Check("mod catalog recognizes YukiMakoto exact target variant", modCatalogA.Manifests.Single(m => m.ModId == "YukiMakoto").CompatibilityVariants.Any(v => v.TargetGameVersion == "0.111.0"));
+var historicalRitsuEvidence = modCatalogA.Manifests.Single(m => m.ModId == "STS2-RitsuLib").SourceVersionEvidence;
+Check("catalog source evidence keeps ambiguous compat targets Unsupported", historicalRitsuEvidence.Kind == ModSourceVersionEvidence.CompatTargetKind && !historicalRitsuEvidence.IsKnown && historicalRitsuEvidence.StableCode == ModSourceVersionEvidence.UnsupportedCode);
+Check("catalog exposes unknown source as stable Unsupported diagnostic", !modCatalogA.HasCompleteSourceVersionEvidence && modCatalogA.SourceVersionDiagnostics.All(e => e.Code == ModCatalogErrorCode.UnsupportedVersion));
 Check("mod catalog repeat parse is deterministic", modCatalogA.ModelSummary == modCatalogB.ModelSummary && modCatalogA.InputHash == modCatalogB.InputHash && modCatalogA.Errors.Select(e => e.ToString()).SequenceEqual(modCatalogB.Errors.Select(e => e.ToString())));
 var dependencyResolution = DependencyResolver.Resolve(modCatalogA);
 Check("dependency resolver closes BaseLib RitsuLib MinionLib", new[] { "BaseLib", "STS2-RitsuLib", "MinionLib" }.All(dependencyResolution.DependencyClosure.Contains));

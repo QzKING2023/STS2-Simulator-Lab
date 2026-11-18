@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 
 namespace SimulatorLab.Core.Mods;
 
@@ -19,12 +21,58 @@ public enum ModCatalogErrorCode
 
 public sealed record ModCatalogError(ModCatalogErrorCode Code, string Path, string Message)
 {
+    /// <summary>Stable machine-readable code for catalog diagnostics.</summary>
+    public string StableCode => Code switch
+    {
+        ModCatalogErrorCode.MissingFile => "MOD-CATALOG-001",
+        ModCatalogErrorCode.InvalidFormat => "MOD-CATALOG-002",
+        ModCatalogErrorCode.UnsupportedVersion => "MOD-CATALOG-003",
+        ModCatalogErrorCode.MissingField => "MOD-CATALOG-004",
+        ModCatalogErrorCode.InvalidValue => "MOD-CATALOG-005",
+        ModCatalogErrorCode.DuplicateId => "MOD-CATALOG-006",
+        ModCatalogErrorCode.PathEscape => "MOD-CATALOG-007",
+        ModCatalogErrorCode.DependencyMissing => "MOD-CATALOG-008",
+        ModCatalogErrorCode.RuntimeFailure => "MOD-CATALOG-009",
+        _ => "MOD-CATALOG-999"
+    };
+
     public override string ToString() => $"{Code}:{Path}:{Message}";
 }
 
 public sealed record ModFileSummary(string RelativePath, long Length, string Sha256);
 public sealed record ModDependency(string ModId, string? MinimumVersion, string? RawMinimumVersion);
 public sealed record ModCompatibilityVariant(string TargetGameVersion, string RelativeDirectory, IReadOnlyList<ModFileSummary> Files);
+
+/// <summary>
+/// Auditable source-version evidence for one Mod input.  The parser only
+/// accepts explicit values from a Mod manifest, a compat-target declaration,
+/// or assembly metadata.  Minimum-game versions and directory names are never
+/// promoted to source identity.
+/// </summary>
+public sealed record ModSourceVersionEvidence(
+    string Kind,
+    string? Value,
+    string EvidencePath,
+    string EvidenceDigest)
+{
+    public const string ManifestKind = "manifest";
+    public const string CompatTargetKind = "compat-target";
+    public const string AssemblyKind = "assembly";
+    public const string UnknownKind = "unknown";
+    public const string UnsupportedCode = "MOD-CATALOG-SOURCE-UNSUPPORTED";
+
+    public static ModSourceVersionEvidence Unknown { get; } =
+        new(UnknownKind, null, "", "");
+
+    public bool IsKnown => !string.IsNullOrWhiteSpace(Value) &&
+                           !string.Equals(Kind, UnknownKind, StringComparison.OrdinalIgnoreCase);
+    public string Status => IsKnown ? "Ready" : "Unsupported";
+    public string Outcome => Status;
+    public string StableCode => IsKnown ? "" : UnsupportedCode;
+    public string StableStopCode => StableCode;
+    public string SourceVersion => Value ?? "";
+    public IReadOnlyList<string> Candidates { get; init; } = [];
+}
 
 public sealed record ModSource(
     string SnapshotId, string WorkshopId, string SnapshotRelativeRoot, DateTimeOffset CapturedUtc,
@@ -34,7 +82,16 @@ public sealed record ModManifest(
     string ModId, string DisplayName, string Version, string? MinimumGameVersion, string? RawMinimumGameVersion,
     bool AffectsGameplay, IReadOnlyList<ModDependency> Dependencies, ModSource Source, string ManifestRelativePath,
     bool HasDll, bool HasPck, IReadOnlyList<ModFileSummary> PackageFiles,
-    IReadOnlyList<ModCompatibilityVariant> CompatibilityVariants, IReadOnlyList<string> NormalizationWarnings);
+    IReadOnlyList<ModCompatibilityVariant> CompatibilityVariants, IReadOnlyList<string> NormalizationWarnings)
+{
+    /// <summary>Explicit source-version evidence selected by precedence.</summary>
+    public ModSourceVersionEvidence SourceVersionEvidence { get; init; } = ModSourceVersionEvidence.Unknown;
+
+    /// <summary>Convenience alias for the selected source version, when known.</summary>
+    public string? SourceVersion => SourceVersionEvidence.Value;
+
+    public string SourceVersionStatus => SourceVersionEvidence.Status;
+}
 
 public sealed record ModCatalog(
     string Schema, string SnapshotId, string SnapshotContentSha256, string TargetGameVersion,
@@ -51,7 +108,23 @@ public sealed record ModCatalog(
     public string ProfileId { get; init; } = "";
     public string ProfileDigest { get; init; } = "";
 
-    public string ModelSummary => JsonSerializer.Serialize(new { SnapshotId, TargetGameVersion, ProfileId, ProfileDigest, Sources = Sources.Select(x => new { x.WorkshopId, x.SourceDigest }), Manifests = Manifests.Select(x => new { x.ModId, x.Version, x.ManifestRelativePath, Dependencies = x.Dependencies.Select(d => new { d.ModId, d.MinimumVersion }), Variants = x.CompatibilityVariants.Select(v => new { v.TargetGameVersion, v.RelativeDirectory, Files = v.Files.Select(f => new { f.RelativePath, f.Length, f.Sha256 }) }) }), Errors = Errors.Select(e => new { e.Code, e.Path }) });
+    /// <summary>
+    /// Source evidence stops are exposed separately so the historical parser
+    /// overload can retain its original error denominator.  Consumers that
+    /// require a source identity must treat these Unsupported diagnostics as
+    /// blocking before entering preflight or a runner.
+    /// </summary>
+    public IReadOnlyList<ModCatalogError> SourceVersionDiagnostics => Manifests
+        .Where(x => !x.SourceVersionEvidence.IsKnown)
+        .Select(x => new ModCatalogError(ModCatalogErrorCode.UnsupportedVersion,
+            x.ManifestRelativePath,
+            "source game version evidence is unavailable; only manifest, compat-target, or assembly evidence is accepted"))
+        .OrderBy(x => x.Path, StringComparer.Ordinal)
+        .ToList();
+
+    public bool HasCompleteSourceVersionEvidence => SourceVersionDiagnostics.Count == 0;
+
+    public string ModelSummary => JsonSerializer.Serialize(new { SnapshotId, TargetGameVersion, ProfileId, ProfileDigest, Sources = Sources.Select(x => new { x.WorkshopId, x.SourceDigest }), Manifests = Manifests.Select(x => new { x.ModId, x.Version, x.ManifestRelativePath, SourceVersion = x.SourceVersionEvidence, Dependencies = x.Dependencies.Select(d => new { d.ModId, d.MinimumVersion }), Variants = x.CompatibilityVariants.Select(v => new { v.TargetGameVersion, v.RelativeDirectory, Files = v.Files.Select(f => new { f.RelativePath, f.Length, f.Sha256 }) }) }), Errors = Errors.Select(e => new { e.Code, e.Path }) });
 
     public List<string> Validate(CanonicalInputProfileV1? profile = null)
     {
@@ -176,11 +249,182 @@ public static class ModCatalogParser
         }
         var package = files.Where(f => !f.RelativePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || string.Equals(f.RelativePath, path, StringComparison.OrdinalIgnoreCase)).ToList();
         var variants = ParseVariants(files, itemDir, path, target, errors);
+        var sourceEvidence = ResolveSourceVersionEvidence(json, path, files, itemDir, variants);
         var hasDll = json.TryGetProperty("has_dll", out var hd) && hd.ValueKind == JsonValueKind.True || files.Any(f => f.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         var hasPck = json.TryGetProperty("has_pck", out var hp) && hp.ValueKind == JsonValueKind.True || files.Any(f => f.RelativePath.EndsWith(".pck", StringComparison.OrdinalIgnoreCase));
         var affects = json.TryGetProperty("affects_gameplay", out var ag) && ag.ValueKind == JsonValueKind.True;
-        return new ModManifest(id, name, version!, game, rawGame, affects, deps.OrderBy(d => d.ModId, StringComparer.Ordinal).ToList(), source, path, hasDll, hasPck, package, variants, warnings);
+        return new ModManifest(id, name, version!, game, rawGame, affects, deps.OrderBy(d => d.ModId, StringComparer.Ordinal).ToList(), source, path, hasDll, hasPck, package, variants, warnings)
+        {
+            SourceVersionEvidence = sourceEvidence
+        };
     }
+
+    private static ModSourceVersionEvidence ResolveSourceVersionEvidence(
+        JsonElement manifest, string manifestPath, IReadOnlyList<ModFileSummary> files,
+        string itemDir, IReadOnlyList<ModCompatibilityVariant> variants)
+    {
+        // Explicit manifest identity has precedence over all package-level
+        // hints.  Deliberately exclude min_game_version: it is a lower bound,
+        // not the version the assembly was built against.
+        var manifestVersion = TryManifestSourceVersion(manifest, out var manifestKey, out var manifestValue);
+        if (manifestVersion)
+        {
+            var digest = FindDigest(files, manifestPath);
+            return new(ModSourceVersionEvidence.ManifestKind, manifestValue, manifestPath + "/" + manifestKey, digest)
+            {
+                Candidates = [manifestValue!]
+            };
+        }
+
+        // A compat-target file is an explicit declaration.  A package may
+        // carry multiple variants; retain their evidence in a deterministic
+        // path and only select a value when the declaration is unambiguous.
+        var compat = new List<(string Value, string Path, string Digest)>();
+        foreach (var file in files.Where(x => x.RelativePath.EndsWith("compat-target.txt", StringComparison.OrdinalIgnoreCase)))
+        {
+            var full = Path.Combine(itemDir, file.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+            try
+            {
+                var raw = File.ReadAllText(full).Trim();
+                if (TryVersion(raw, out var value) && value is not null)
+                    compat.Add((value, file.RelativePath, file.Sha256));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        foreach (var variant in variants.Where(v => IsSafeVersion(v.TargetGameVersion)))
+        {
+            var path = variant.RelativeDirectory + "/compat-target";
+            var digest = FindDigest(files, variant.RelativeDirectory + "/compat-target.txt");
+            compat.Add((variant.TargetGameVersion, path, digest));
+        }
+        var compatDistinct = compat
+            .GroupBy(x => x.Value, StringComparer.Ordinal)
+            .Select(x => x.First())
+            .OrderBy(x => x.Value, StringComparer.Ordinal)
+            .ToList();
+        if (compatDistinct.Count == 1)
+            return new(ModSourceVersionEvidence.CompatTargetKind, compatDistinct[0].Value, compatDistinct[0].Path, compatDistinct[0].Digest)
+            {
+                Candidates = [compatDistinct[0].Value]
+            };
+        if (compatDistinct.Count > 1)
+            return new ModSourceVersionEvidence(ModSourceVersionEvidence.CompatTargetKind, null,
+                string.Join("|", compatDistinct.Select(x => x.Path)),
+                Digest(compatDistinct.Select(x => $"{x.Path}\n{x.Value}\n{x.Digest}")))
+            {
+                Candidates = compatDistinct.Select(x => x.Value).ToList()
+            };
+
+        // Last, inspect explicit assembly metadata.  AssemblyVersion alone is
+        // intentionally not used: it is normally the Mod's own version and
+        // would be an unsafe source-version guess.
+        foreach (var file in files.Where(x => x.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.RelativePath, StringComparer.Ordinal))
+        {
+            var full = Path.Combine(itemDir, file.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (TryAssemblySourceVersion(full, out var value, out var detail) && value is not null)
+                return new ModSourceVersionEvidence(ModSourceVersionEvidence.AssemblyKind, value, file.RelativePath + (string.IsNullOrWhiteSpace(detail) ? "" : ":" + detail), file.Sha256)
+                {
+                    Candidates = [value]
+                };
+        }
+
+        return ModSourceVersionEvidence.Unknown;
+    }
+
+    private static bool TryManifestSourceVersion(JsonElement manifest, out string key, out string? value)
+    {
+        key = ""; value = null;
+        // Keep this list explicit so lower-bound and package-version fields
+        // cannot accidentally become source identity.
+        var keys = new[] { "source_game_version", "sourceGameVersion", "source_version", "sourceVersion", "game_version", "gameVersion", "target_game_version", "targetGameVersion", "built_for_game_version", "builtForGameVersion" };
+        foreach (var candidate in keys)
+        {
+            if (!manifest.TryGetProperty(candidate, out var property) || property.ValueKind != JsonValueKind.String)
+                continue;
+            var raw = property.GetString();
+            if (TryVersion(raw, out var normalized) && normalized is not null)
+            {
+                key = candidate; value = normalized; return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryAssemblySourceVersion(string path, out string? value, out string detail)
+    {
+        value = null; detail = "";
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var pe = new PEReader(stream);
+            if (!pe.HasMetadata) return false;
+            var reader = pe.GetMetadataReader();
+            foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+            {
+                var attribute = reader.GetCustomAttribute(handle);
+                var typeName = GetAttributeTypeName(reader, attribute.Constructor);
+                if (typeName.EndsWith("AssemblyInformationalVersionAttribute", StringComparison.Ordinal))
+                {
+                    var raw = ReadSerializedString(reader, attribute.Value);
+                    if (TryVersion(raw, out var normalized) && normalized is not null)
+                    {
+                        value = normalized; detail = "AssemblyInformationalVersion"; return true;
+                    }
+                }
+                else if (typeName.EndsWith("AssemblyMetadataAttribute", StringComparison.Ordinal))
+                {
+                    var pair = ReadSerializedPair(reader, attribute.Value);
+                    if (pair is not null && IsSourceVersionMetadataKey(pair.Value.Key) && TryVersion(pair.Value.Value, out var normalized) && normalized is not null)
+                    {
+                        value = normalized; detail = "AssemblyMetadata:" + pair.Value.Key; return true;
+                    }
+                }
+            }
+        }
+        catch (BadImageFormatException) { }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return false;
+    }
+
+    private static bool IsSourceVersionMetadataKey(string key)
+    {
+        var normalized = key.Replace("_", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal).ToLowerInvariant();
+        return normalized is "gameversion" or "sourcegameversion" or "targetgameversion" or "builtforgameversion" or "compatibilitytarget";
+    }
+
+    private static string GetAttributeTypeName(MetadataReader reader, EntityHandle constructor)
+    {
+        EntityHandle parent = constructor.Kind == HandleKind.MemberReference
+            ? reader.GetMemberReference((MemberReferenceHandle)constructor).Parent
+            : default;
+        return parent.Kind switch
+        {
+            HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)parent).Name),
+            HandleKind.TypeDefinition => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)parent).Name),
+            _ => ""
+        };
+    }
+
+    private static string? ReadSerializedString(MetadataReader reader, BlobHandle blob)
+    {
+        var bytes = reader.GetBlobReader(blob);
+        if (bytes.ReadUInt16() != 1) return null;
+        return bytes.ReadSerializedString();
+    }
+
+    private static KeyValuePair<string, string>? ReadSerializedPair(MetadataReader reader, BlobHandle blob)
+    {
+        var bytes = reader.GetBlobReader(blob);
+        if (bytes.ReadUInt16() != 1) return null;
+        var key = bytes.ReadSerializedString();
+        var value = bytes.ReadSerializedString();
+        return key is null || value is null ? null : new(key, value);
+    }
+
+    private static string FindDigest(IReadOnlyList<ModFileSummary> files, string path)
+        => files.FirstOrDefault(x => string.Equals(x.RelativePath, Normalize(path), StringComparison.OrdinalIgnoreCase))?.Sha256 ?? "";
 
     private static IReadOnlyList<ModCompatibilityVariant> ParseVariants(IReadOnlyList<ModFileSummary> files, string itemDir, string manifestPath, string target, List<ModCatalogError> errors)
     {
@@ -196,7 +440,7 @@ public static class ModCatalogParser
 
     private static ModCatalog Empty(string path, string targetGameVersion, List<ModCatalogError> errors, ModCatalogError error) => new("mod-catalog/v1", Path.GetFileName(path), "", targetGameVersion, [], [], "", errors.Append(error).ToList());
     private static DateTimeOffset ParseDate(string? value) => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : DateTimeOffset.UnixEpoch;
-    private static bool TryVersion(string raw, out string? normalized) { normalized = null; var s = raw.Trim().TrimStart('v', 'V'); if (!IsSafeVersion(s)) return false; normalized = s; return true; }
+    private static bool TryVersion(string? raw, out string? normalized) { normalized = null; if (string.IsNullOrWhiteSpace(raw)) return false; var s = raw.Trim().TrimStart('v', 'V'); if (!IsSafeVersion(s)) return false; normalized = s; return true; }
     private static bool IsSafeVersion(string s) => System.Text.RegularExpressions.Regex.IsMatch(s ?? "", "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$");
     private static bool SafeRelative(string p) => !string.IsNullOrWhiteSpace(p) && !Path.IsPathRooted(p) && p.Replace('\\', '/').Split('/').All(x => x is not ".." and not "");
     private static string Normalize(string? p) => (p ?? "").Replace('\\', '/').TrimStart('/');

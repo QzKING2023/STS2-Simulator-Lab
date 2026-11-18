@@ -1,0 +1,62 @@
+{
+  "schema": "canonical-input-profile/v1",
+  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+  "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+  "targetGameVersion": "0.113.1",
+  "gameCommit": "d09d48e5",
+  "mainAssemblyHash": 358281912,
+  "gameReleaseInfoSha256": "8157f563549c40a03ac60487954b3d3fd6c1177a089d0d4097105d525e776ae6",
+  "snapshotId": "workshop-snapshot-20261116-135113",
+  "snapshotContentSha256": "9d92b9f0586bb08f20d37e8c7edb6246c13d0c592254067d5760dc564aedbec2",
+  "snapshotManifestSha256": "5ad41846cbaef7691a06fe16e8462aeb29d7ec0a591023f99971e9145d447e65",
+  "dependencyClosure": [
+    "ATA_IronClad",
+    "BaseLib",
+    "BaseLibCompatibilityHelper",
+    "CombatSolver",
+    "CrossVersionCompat",
+    "intentgraph2",
+    "LieRenTVmod",
+    "MinionLib",
+    "MintySpire2",
+    "NecrobinderCardPortraits",
+    "NecrobinderOstyAnimMod",
+    "OrchisNecrobinderSkinMod",
+    "P3MakotoMod",
+    "QuickRestart",
+    "RandomForeseer",
+    "RestSiteFondleCursorMod",
+    "STS2-RitsuLib"
+  ],
+  "configuration": "public-beta;single-player;offline;phase-zero-current-workshop",
+  "seeds": [
+    "STS2-01131-CURRENT-PRIMARY",
+    "STS2-01131-CURRENT-REPEAT"
+  ],
+  "producers": {
+    "gameInput": "game-input/v0.113.1",
+    "snapshot": "workshop-snapshot/v1",
+    "worker": "mod-worker-run/v1",
+    "adapter": "native-run/v1",
+    "collector": "native-run-collector/v1"
+  },
+  "runtimeFamily": {
+    "schema": "runtime-compatibility-family/v1",
+    "familyId": "sts2-0.113.x",
+    "adapterVersion": "native-run/0.113.x",
+    "targetGameVersions": [
+      "0.113.0",
+      "0.113.1"
+    ]
+  },
+  "dataProfile": {
+    "schema": "data-profile/v1",
+    "profileId": "sts2-data-0.113.1",
+    "targetGameVersion": "0.113.1",
+    "contentDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "evidenceRefs": [
+      "fixture/patch-data-0.113.1"
+    ]
+  },
+  "adapterVersion": "native-run/0.113.x"
+}
