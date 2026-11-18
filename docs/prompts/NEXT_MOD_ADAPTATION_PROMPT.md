@@ -1,3 +1,5 @@
+> 当前 `0.113.0` 测试版的阶段启动入口已整合到 [统一重新适配阶段启动提示词](MOD_RE_ADAPTATION_PHASE_PROMPTS_0113.md)。本文件保留为旧路线的总约束参考。
+
 你正在维护 D:\STS2-Simulator-Lab 的 Simulator Lab。
 
 当前路线已确定为路线 1：

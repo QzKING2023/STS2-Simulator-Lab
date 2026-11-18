@@ -47,3 +47,9 @@ pwsh -NoProfile -File tools/native-run/build-native-run.ps1 -GamePath .build/pin
 ```
 
 The first four commands produced the evidence above. The NativeRun build command terminates with `NATIVE-BUILD-004`; its failure is retained and is not converted to BLOCKED or PASS.
+
+## 当前宿主修复后的复核
+
+宿主已经适配 `0.113.1` 的选择器作用域、商店同步器、奖励继续流程、宝箱回调和 `RunState.CreateForNewRun` 参数。构建脚本也支持 profile-bound 的 binary lock，并已用当前快照中的 CombatSolver `0.51.5` 与 RandomForeseer `0.15.2` 完成构建。旧的 `NATIVE-BUILD-004` 不再是当前编译结果。
+
+新的 BaseLib native fixture 已进入实际 `BaseLibMain.Initialize`，随后在离线进程构造 `Godot.StringName` 时触发访问冲突。该运行保留为 `.build/runs/phase4-current-baselib-primary-r4/process.json` 的 `ProcessCrashed`，没有被升级为 native action 或 PASS。STS2-RitsuLib 仍然缺少精确 `compat/0.113.1` 目录，当前快照只提供 `compat/0.113.0`，所以 exact-variant 规则继续保留 `MOD-W003`。

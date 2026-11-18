@@ -73,8 +73,8 @@ internal static partial class Program
                     IEnumerable<CardModel> selected;
                     if(name=="baseline-first"){
                         selectorScope!.Dispose();
-                        try{using(CardSelectCmd.UseSelector(new FirstNativeSelector()))selected=AwaitCards(CardSelectCmd.FromSimpleGrid(context,options,p,Prefs()));}
-                        finally{selectorScope=CardSelectCmd.UseSelector(NativeChoices.Instance);}
+                        try{using(NativeCardSelector.UseSelector(new FirstNativeSelector()))selected=AwaitCards(CardSelectCmd.FromSimpleGrid(context,options,p,Prefs()));}
+                        finally{selectorScope=NativeCardSelector.UseSelector(NativeChoices.Instance);}
                     }
                     else if(name.StartsWith("bundle")){
                         int reserve=NativeChoices.Reserved;

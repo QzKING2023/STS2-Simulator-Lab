@@ -82,6 +82,9 @@ internal static class NativeFoundationModLoop
         if (!Directory.Exists(Config.SnapshotRoot)) throw new DirectoryNotFoundException(Config.SnapshotRoot);
         _fixtureAlc = new FoundationAssemblyLoadContext(Config);
         _fixtureAlcWeak = new WeakReference(_fixtureAlc, trackResurrection: false);
+        var addLogger = AccessTools.Method(typeof(OS), "AddLogger");
+        if (addLogger is not null)
+            Patches.Patch(addLogger, prefix: new HarmonyMethod(typeof(NativeFoundationModLoop), nameof(SkipGodotLoggerRegistration)));
         Patch(typeof(OS), nameof(OS.GetExecutablePath), nameof(ExecutablePath));
         Patch(typeof(OS), nameof(OS.IsDebugBuild), nameof(NotDebug));
         Patch(typeof(OS), nameof(OS.GetCmdlineArgs), nameof(CommandLine));
@@ -506,6 +509,8 @@ internal static class NativeFoundationModLoop
         }
         foreach (var assembly in loaded)
         {
+            if (string.Equals(assembly.GetName().Name, "BaseLib", StringComparison.Ordinal))
+                PatchBaseLibGodotLoggerInitializer(assembly);
             var initializers = SafeGetTypes(assembly).Where(t => t.GetCustomAttribute<ModInitializerAttribute>() is not null).ToArray();
             if (initializers.Length == 0)
             {
@@ -523,6 +528,35 @@ internal static class NativeFoundationModLoop
             }
         }
     }
+
+    private static void PatchBaseLibGodotLoggerInitializer(Assembly assembly)
+    {
+        var type = assembly.GetType("BaseLib.BaseLibMain", throwOnError: true)!;
+        var initializer = type.TypeInitializer
+            ?? throw new MissingMethodException(type.FullName, ".cctor");
+        Patches.Patch(initializer, transpiler: new HarmonyMethod(typeof(NativeFoundationModLoop), nameof(RemoveBaseLibGodotLoggerConstruction)));
+        Events.Add(new { kind = "base-lib-godot-logger-seam", method = initializer.Name });
+    }
+
+    private static IEnumerable<CodeInstruction> RemoveBaseLibGodotLoggerConstruction(IEnumerable<CodeInstruction> source)
+    {
+        var instructions = source.ToList();
+        for (var index = 0; index < instructions.Count; index++)
+        {
+            if (instructions[index].opcode != OpCodes.Newobj || instructions[index].operand is not ConstructorInfo constructor
+                || !string.Equals(constructor.DeclaringType?.FullName, "Godot.Logger", StringComparison.Ordinal))
+                continue;
+
+            if (index < 2) throw new InvalidOperationException("BaseLib Godot.Logger initializer shape is unsupported");
+            instructions[index - 2] = new CodeInstruction(OpCodes.Nop);
+            instructions[index - 1] = new CodeInstruction(OpCodes.Nop);
+            instructions[index] = new CodeInstruction(OpCodes.Ldnull);
+            return instructions;
+        }
+        throw new InvalidOperationException("BaseLib Godot.Logger constructor was not found");
+    }
+
+    private static bool SkipGodotLoggerRegistration() => false;
 
     // Static storage on a closed generic base is not exposed by the open
     // generic type returned from Assembly.GetTypes().  A mod can therefore

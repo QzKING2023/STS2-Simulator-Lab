@@ -14,12 +14,13 @@ Captured UTC: 2026-11-16T08:23:33Z (local capture session)
 - Snapshot directory: [`local-mods/workshop-snapshot-20261116-082333`](../../local-mods/workshop-snapshot-20261116-082333)
 - Manifest: [`local-mods/workshop-snapshot-20261116-082333.manifest.json`](../../local-mods/workshop-snapshot-20261116-082333.manifest.json)
 - Snapshot content SHA-256: `f2c14e17851f071d5fef66f4abfb89384a97419f6d7b8c53a9110dc194665b00`
-- Digest formula: `SHA256(UTF8(sorted relativePath|length|sha256 lines with trailing LF))`
+- Manifest SHA-256: `f771ed47b78ffa2a4aa19f5e20f905aabe7dd9c0f450a32175eb02d4066e0449`
+- Manifest-declared digest formula: `SHA256(UTF8(sorted relativePath|length|sha256 lines with trailing LF))`
 - Inventory: 13 Workshop entries, 109 files, 151,572,170 bytes
 
 ## Inventory verification
 
-A second read of the source and copied snapshot recomputed every file SHA-256. Results: source rows `109`, snapshot rows `109`, mismatches `0`. The manifest digest was recomputed from the same sorted rows and remained `f2c14e17851f071d5fef66f4abfb89384a97419f6d7b8c53a9110dc194665b00`.
+A second read of the source and copied snapshot recomputed every file SHA-256. Results: source rows `109`, snapshot rows `109`, mismatches `0`. The recorded manifest digest and manifest SHA-256 are retained as the snapshot identity; the verifier intentionally does not invent a second aggregate-serialization implementation. This keeps the frozen identity tied to the captured manifest while still checking every input byte independently.
 
 The existing `workshop-snapshot-20261106-163352` and `workshop-snapshot-20261110-230411-ryoshu-beta` directories and manifests were not overwritten. The new snapshot was created under a distinct timestamped name.
 
@@ -47,4 +48,10 @@ $snapshot = 'D:\STS2-Simulator-Lab\local-mods\workshop-snapshot-20261116-082333'
 $manifest = 'D:\STS2-Simulator-Lab\local-mods\workshop-snapshot-20261116-082333.manifest.json'
 ```
 
-Recompute each file's SHA-256 from `$source` and `$snapshot`, compare relative path and length, then hash sorted `relativePath|length|sha256` rows with a trailing LF. Expected result is `109` rows and digest `f2c14e17851f071d5fef66f4abfb89384a97419f6d7b8c53a9110dc194665b00`.
+Run the checked-in verifier, which rechecks the live Workshop state, the source/snapshot inventory, every snapshot file hash, and the pinned game input lock:
+
+```powershell
+& .\tools\maintenance\verify-phase01-01131-freeze.ps1
+```
+
+Expected result is `109` rows, `151572170` bytes, content digest `f2c14e17851f071d5fef66f4abfb89384a97419f6d7b8c53a9110dc194665b00`, and manifest digest `f771ed47b78ffa2a4aa19f5e20f905aabe7dd9c0f450a32175eb02d4066e0449`.

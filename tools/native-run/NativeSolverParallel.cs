@@ -19,7 +19,7 @@ internal static partial class Program
   var parent=root.ForkSimulator();string Stamp(CombatPredictionSimulator sim)=>ContinuationStamp.CapturePredicted(player!,sim,((SimulatedCombatState)sim.State.CombatState).GetPlayerTurnNumber(player!),root.Forecast,root.StartTurnNumber).StateText;
   string parentBefore=Stamp(parent);bool completed=false;
   try{
-   foreach(int dop in new[]{1,2}){
+   foreach(int dop in new[]{1,2,4}){
     NativeFullRun.AdmitProbe(dispatched);var chosen=policy with{MaxDegreeOfParallelism=dop};
     using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(15));var task=Task.Run(()=>CombatSearchCoordinator.Solve(root,names,damage,chosen,cancel.Token,null));
     try{Await(task,"same-root upstream parallel probe");}catch{cancel.Cancel();throw;}

@@ -31,7 +31,7 @@ internal static partial class Program
                 NativeRewards.End(op,new{canonical=NativeIdentity.Ref(result.relic),created=NativeIdentity.Ref(created),acquired=NativeIdentity.Ref(gained),model=gained.Id.ToString(),identityMode="same-instance"});
             }
         }
-        void Award(List<RelicPickingResult> results){if(++notifications!=1)throw new NativeDataException("Duplicate treasure award notification");obtain=Obtain(results);}
+        void Award(List<RelicPickingResult> results, bool _){if(++notifications!=1)throw new NativeDataException("Duplicate treasure award notification");obtain=Obtain(results);}
         sync.RelicsAwarded+=Award;
         try{
             CAction("TreasurePick",new{room=NativeIdentity.Ref(room)},()=>{

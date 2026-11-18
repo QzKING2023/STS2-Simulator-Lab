@@ -28,7 +28,7 @@ internal static partial class Program
             RoomArrived();
             if(run.CurrentRoom is MerchantRoom merchant){
                 MAction("MerchantAttach",new{room=NativeIdentity.Ref(merchant)},()=>{
-                    MerchantRoom=merchant;NativeMerchant.Inventory=merchant.GetLocalInventory();
+                    MerchantRoom=merchant;NativeMerchant.Inventory=NativeMerchant.LocalInventory();
                     return new{nativeInventory=NativeIdentity.Ref(NativeMerchant.Inventory),initialRemovalCost=NativeMerchant.Inventory.CardRemovalEntry!.Cost};
                 });
                 var entry=NativeMerchantExpansion.Natural?NativeMerchant.Inventory!.RelicEntries.Where(e=>e.Model?.HasUponPickupEffect==false&&e.Cost<=player!.Gold).OrderBy(e=>e.Cost).Cast<MerchantEntry>().FirstOrDefault():NativeMerchant.Inventory!.CardEntries.Where(e=>e.IsStocked&&e.Cost<=player!.Gold).OrderBy(e=>e.Cost).Cast<MerchantEntry>().FirstOrDefault();

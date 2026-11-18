@@ -279,12 +279,18 @@ function Get-SnapshotInfo {
     $info.lock = $lock
     $info.lockSha256 = Get-FileSha256 -Path $lockPath
     if ($Kind -eq 'solver') {
-        if ($lock.schema -ne 'solver-compute-inputs/v1' -or $lock.version -ne '0.50.1') {
+        if ($lock.schema -notin @('solver-compute-inputs/v1', 'solver-binary-inputs/v1') -or [string]::IsNullOrWhiteSpace([string]$lock.version)) {
             throw 'Unexpected solver lock'
+        }
+        if ($lock.schema -eq 'solver-compute-inputs/v1' -and $lock.version -ne '0.50.1') {
+            throw 'Historical solver source locks must remain pinned to 0.50.1'
+        }
+        if ($lock.schema -eq 'solver-binary-inputs/v1' -and @($lock.assemblies).Count -eq 0) {
+            throw 'Binary solver locks require at least one assembly'
         }
     }
     else {
-        if ($lock.schema -ne 'foreseer-source-reuse/v1' -or $lock.version -ne '0.13.19') {
+        if ($lock.schema -notin @('foreseer-source-reuse/v1', 'foreseer-binary-inputs/v1') -or [string]::IsNullOrWhiteSpace([string]$lock.version)) {
             throw 'Unsupported Foreseer source lock'
         }
     }
@@ -574,6 +580,7 @@ function Get-SourceInputDigest {
     if ($null -ne $ForeseerInfo.lock) {
         Add-DigestEntry (Join-Path $ForeseerInfo.path 'input-lock.json')
         foreach ($row in @($ForeseerInfo.lock.inputs)) { Add-DigestEntry (Join-Path $ForeseerInfo.path $row.path) }
+        foreach ($row in @($ForeseerInfo.lock.assemblies)) { Add-DigestEntry (Join-Path $ForeseerInfo.path $row.file) }
     }
 
     $canonical = @($entries | Sort-Object -Property path -Unique) | ConvertTo-Json -Depth 4 -Compress
@@ -684,7 +691,7 @@ if ($null -ne $solverLock) {
         if (!(Test-Path -LiteralPath $f -PathType Leaf) -or (Get-FileSha256 -Path $f) -ne $r.sha256) { throw 'Solver input changed' }
         $solverReferences += "<Reference Include=`"$($r.name)`" HintPath=`"$f`" Private=`"false`"/>"
     }
-    foreach ($r in $solverLock.source) {
+    foreach ($r in @($solverLock.source)) {
         $f = Join-Path $solverInfo.path ('source/' + $r.path)
         if (!(Test-Path -LiteralPath $f -PathType Leaf) -or (Get-FileSha256 -Path $f) -ne $r.sha256) { throw 'Solver snapshot source changed' }
     }
@@ -871,9 +878,17 @@ try {
                 if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-FileSha256 -Path $p) -ne $r.sha256) { throw 'Foreseer input changed' }
                 $rows.Add(@{ path = $p; sha256 = $r.sha256 })
             }
+            foreach ($assembly in @($foreseerLock.assemblies)) {
+                $assemblyPath = Join-Path $rf $assembly.file
+                if (!(Test-Path -LiteralPath $assemblyPath -PathType Leaf) -or (Get-FileSha256 -Path $assemblyPath) -ne $assembly.sha256) { throw 'Foreseer binary input changed' }
+                $rows.Add(@{ path = $assemblyPath; sha256 = $assembly.sha256 })
+            }
             $rows.Add(@{ path = (Join-Path $rf 'input-lock.json'); sha256 = Get-FileSha256 -Path (Join-Path $rf 'input-lock.json') })
             Copy-Item -LiteralPath (Join-Path $rf 'input-lock.json') -Destination (Join-Path $out 'foreseer-lock.json')
-            Copy-Item -LiteralPath (Join-Path $rf 'LICENSE') -Destination (Join-Path $out 'RANDOM-FORESEER-LICENSE')
+            $foreseerLicense = Join-Path $rf 'LICENSE'
+            if (Test-Path -LiteralPath $foreseerLicense -PathType Leaf) {
+                Copy-Item -LiteralPath $foreseerLicense -Destination (Join-Path $out 'RANDOM-FORESEER-LICENSE')
+            }
         }
 
         $bootstrapPath = Join-Path $out 'GameBootstrap.cs'
@@ -943,10 +958,22 @@ try {
         if ($null -ne $solverLock) {
             foreach ($r in $solverLock.assemblies) { Copy-Item (Join-Path $solverInfo.path $r.file) (Join-Path $out 'bin/Release/net9.0') }
             Copy-Item (Join-Path $solverInfo.path 'solver-lock.json') (Join-Path $out 'bin/Release/net9.0')
-            Copy-Item (Join-Path $solverInfo.path 'LICENSE') (Join-Path $out 'SOLVER-LICENSE')
+            $solverLicense = Join-Path $solverInfo.path 'LICENSE'
+            if (Test-Path -LiteralPath $solverLicense -PathType Leaf) {
+                Copy-Item -LiteralPath $solverLicense -Destination (Join-Path $out 'SOLVER-LICENSE')
+            }
             Copy-Item (Join-Path $solverInfo.path 'CombatSolver.json') (Join-Path $out 'bin/Release/net9.0')
         }
-        if ($null -ne $foreseerLock) { Copy-Item -LiteralPath (Join-Path $foreseerInfo.path 'input-lock.json') -Destination (Join-Path $out 'bin/Release/net9.0/foreseer-lock.json') }
+        if ($null -ne $foreseerLock) {
+            Copy-Item -LiteralPath (Join-Path $foreseerInfo.path 'input-lock.json') -Destination (Join-Path $out 'bin/Release/net9.0/foreseer-lock.json')
+            foreach ($assembly in @($foreseerLock.assemblies)) {
+                $assemblyPath = Join-Path $foreseerInfo.path $assembly.file
+                if (!(Test-Path -LiteralPath $assemblyPath -PathType Leaf) -or (Get-FileSha256 -Path $assemblyPath) -ne $assembly.sha256) {
+                    throw 'Foreseer binary input changed'
+                }
+                Copy-Item -LiteralPath $assemblyPath -Destination (Join-Path $out 'bin/Release/net9.0')
+            }
+        }
 
         # The obj/ tree is regenerable intermediate output: it is not bound by
         # build-manifest.json and not needed to run. Normal builds never

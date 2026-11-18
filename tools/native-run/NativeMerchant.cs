@@ -20,10 +20,23 @@ internal static class NativeMerchant
     internal static bool Closed;
     internal sealed class RemovalScope(MerchantCardRemovalEntry entry){internal readonly MerchantCardRemovalEntry Entry=entry;internal int Marks,Hooks;}
     internal static RemovalScope? CurrentRemoval;
+    internal static Task<bool> Purchase(MerchantEntry entry, bool cancelable = false)
+    {
+        if (entry is MerchantCardRemovalEntry)
+            return MerchantCardRemovalEntry.DoCardRemoval(entry.Player, cancelable);
+        return RunManager.Instance.MerchantSynchronizer.PurchaseLocalEntry(entry);
+    }
+
+    internal static MerchantInventory LocalInventory() =>
+        RunManager.Instance.MerchantSynchronizer.GetLocalInventory();
     internal static void Install()
     {
-        NativeHost.Register(AccessTools.Method(typeof(OneOffSynchronizer),"DoLocalMerchantCardRemoval"),nameof(RemovalBefore),typeof(NativeMerchant),nameof(RemovalAfter));
-        NativeHost.Register(AccessTools.Method(typeof(Hook),"AfterItemPurchased"),nameof(PurchasedBefore),typeof(NativeMerchant),nameof(PurchasedAfter));
+        var removal = AccessTools.Method(typeof(OneOffSynchronizer), "DoLocalMerchantCardRemoval");
+        if (removal is not null)
+            NativeHost.Register(removal, nameof(RemovalBefore), typeof(NativeMerchant), nameof(RemovalAfter));
+        var purchase = AccessTools.Method(typeof(Hook), "AfterItemPurchased");
+        if (purchase is not null)
+            NativeHost.Register(purchase, nameof(PurchasedBefore), typeof(NativeMerchant), nameof(PurchasedAfter));
     }
     static void RemovalBefore(){}
     static void RemovalAfter(ref Task<bool> __result){if(Active&&CurrentRemoval is {} scope)__result=FinishRemoval(__result,scope);}
@@ -80,7 +93,7 @@ internal static partial class Program
             void Completed(PurchaseStatus _,MerchantEntry e){if(!ReferenceEquals(e,entry))throw new NativeDataException("Wrong native purchase callback");completions++;}
             void Failed(PurchaseStatus reason)=>failure=reason.ToString();
             bool success;entry.PurchaseCompleted+=Completed;entry.PurchaseFailed+=Failed;
-            try{var task=entry.OnTryPurchaseWrapper(inventory,ignoreCost:false);Await(task,"Native merchant purchase and AfterItemPurchased");success=task.GetAwaiter().GetResult();}
+            try{var task=NativeMerchant.Purchase(entry);Await(task,"Native merchant purchase and AfterItemPurchased");success=task.GetAwaiter().GetResult();}
             finally{entry.PurchaseCompleted-=Completed;entry.PurchaseFailed-=Failed;}
             if(NativeMerchantEconomy.BaseScenario(scenario)=="merchant-task-fault")throw new InvalidOperationException("labelled merchant fault after actual purchase");
             if(success&&offered is CardModel card&&!player.Deck.Cards.Contains(card)||success&&offered is PotionModel potion&&!player.Potions.Contains(potion))throw new NotSupportedException("Merchant acquisition replacement requires explicit result contract");
@@ -97,7 +110,7 @@ internal static partial class Program
             int gold=player!.Gold;var before=player.Deck.Cards.ToArray();
             if(NativeMerchant.CurrentRemoval!=null)throw new NativeDataException("Overlapping native merchant removal");
             var scope=new NativeMerchant.RemovalScope(entry);bool success;NativeMerchant.CurrentRemoval=scope;
-            try{var task=entry.OnTryPurchaseWrapper(inventory,ignoreCost:false,cancelable:true);Await(task,"Native merchant removal choice and purchase hooks");success=task.GetAwaiter().GetResult();}
+            try{var task=NativeMerchant.Purchase(entry, cancelable:true);Await(task,"Native merchant removal choice and purchase hooks");success=task.GetAwaiter().GetResult();}
             finally{NativeMerchant.CurrentRemoval=null;}
             if(scope.Marks!=(success?1:0)||scope.Hooks!=(success?1:0))throw new NativeDataException("Missing native removal completion/hook observation");
             return new{success,cost=entry.Cost,spent=gold-player.Gold,removed=before.Except(player.Deck.Cards).Select(NativeIdentity.Ref).ToArray(),completion=success?"native-SetUsed-at-OneOff-boundary":"none",marks=scope.Marks,hooks=scope.Hooks};
@@ -111,7 +124,7 @@ internal static partial class Program
             Await(PlayerCmd.GainGold(1000,player!),"Declared native fixture gold");
             Await(RunManager.Instance.EnterRoomDebug(RoomType.Shop,showTransition:false),"Original merchant room entry");
             MerchantRoom=run!.CurrentRoom as MerchantRoom??throw new NativeDataException("Native merchant missing");
-            NativeMerchant.Inventory=MerchantRoom.GetLocalInventory();
+            NativeMerchant.Inventory=NativeMerchant.LocalInventory();
             if(fixture=="merchant-full")while(player!.HasOpenPotionSlots)Await(PotionCmd.TryToProcure(ModelDb.Potion<BlockPotion>().ToMutable(),player),"Declared native full potion slots");
             if(fixture=="merchant-poor")Await(PlayerCmd.LoseGold(player!.Gold,player,MegaCrit.Sts2.Core.Entities.Gold.GoldLossType.Spent),"Declared native fixture empty purse");
             if(NativeMerchant.Inventory.CardEntries.Count()!=7||NativeMerchant.Inventory.PotionEntries.Count!=3||NativeMerchant.Inventory.RelicEntries.Count!=3||NativeMerchant.Inventory.CardRemovalEntry!.Cost!=75)throw new NativeDataException("Independent A0 normal merchant inventory/removal contract");

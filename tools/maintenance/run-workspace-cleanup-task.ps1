@@ -10,7 +10,12 @@ $pwsh = Join-Path $PSHOME 'pwsh.exe'
 
 try {
     New-Item -ItemType Directory -Path (Split-Path -Parent $logPath) -Force | Out-Null
-    & $pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $cleanup -Apply -RetentionDays 14 -Confirm:$false *> $logPath
+    & $pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'inventory-workspace.ps1') *> $logPath
+    if ($LASTEXITCODE -ne 0) { throw "workspace inventory failed with exit code $LASTEXITCODE" }
+    & $pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $cleanup -Apply -RetentionDays 7 -MaxDeleteGiB 100 -MaxDeleteCount 200 -Force -Confirm:$false *>> $logPath
+    if ($LASTEXITCODE -ne 0) { throw "workspace cleanup failed with exit code $LASTEXITCODE" }
+    & $pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'inventory-workspace.ps1') *>> $logPath
+    if ($LASTEXITCODE -ne 0) { throw "post-cleanup inventory failed with exit code $LASTEXITCODE" }
     exit $LASTEXITCODE
 }
 catch {

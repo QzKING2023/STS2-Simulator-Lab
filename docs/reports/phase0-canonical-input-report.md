@@ -5,18 +5,20 @@ Target: STS2 `v0.113.1`, commit `d09d48e5`, main assembly hash `358281912`
 
 ## Final classification
 
-**PARTIAL** (`SNAPSHOT-VARIANT-UNSUPPORTED`). The canonical game identity, Workshop snapshot, dependency closure, seeds, configuration, adapter, collector, profile digest, and Core checks are complete and reproducible. The captured Workshop packages do not contain an exact `0.113.1` compatibility directory, so exact-variant selection is deliberately closed as `UNSUPPORTED` until a new snapshot supplies one. This is a scoped input limitation, not a blocked or unrun item.
+**CLOSED FOR FROZEN INPUT** (`SNAPSHOT-VARIANT-UNSUPPORTED`). The real `v0.113.1` game identity, the minimal local game input pin, Workshop snapshot, dependency closure, seeds, configuration, adapter, collector, profile digest, and Core checks are complete and reproducible. The captured Workshop packages do not contain an exact `0.113.1` compatibility directory, so exact-variant selection remains an explicit `UNSUPPORTED` input classification. It is a scoped handoff boundary for the re-adaptation phase, not an open `BLOCKED` item.
 
 ## Accepted inputs
 
 | Boundary | Result | Evidence |
 |---|---|---|
 | Game release/commit/hash/Steam BuildID | PASS | [phase0-release-verification.md](phase0-release-verification.md) |
+| Minimal real-game input pin | PASS | [phase0-1-01131-freeze.md](phase0-1-01131-freeze.md); ignored `.build/pinned-inputs/sts2-0.113.1/input-lock.json` |
 | Workshop byte snapshot and stable digest | PASS | [phase0-workshop-snapshot.md](phase0-workshop-snapshot.md); local manifest `local-mods/workshop-snapshot-20261116-082333.manifest.json` |
 | Dependency closure | PASS | [phase0-snapshot-manifest.json](phase0-snapshot-manifest.json), 16 resolved IDs, 5 edges, `Missing=[]` |
+| Phase 1 static input audit | CLOSED | [phase1-01131-input-audit.md](phase1-01131-input-audit.md), 16 logical IDs, exact-variant gap explicitly classified |
 | Canonical profile schema and digest | PASS | [phase0-canonical-input-profile.json](phase0-canonical-input-profile.json), digest `bbb769e85975199c81b162d6ddfe058047ad62bd89103d2070ff2a90003efa05` |
 | Profile public validation | PASS | [phase0-baseline.md](phase0-baseline.md); `.build/phase0-profile-validation.log`, `errors=0` |
-| Core checks | PASS | [phase0-baseline.md](phase0-baseline.md); `.build/phase0-core-baseline.log`, exit `0`, 158 checks |
+| Core checks | PASS | [phase0-baseline.md](phase0-baseline.md); `.build/phase0-core-baseline.log`, exit `0`, 178 checks |
 | Historical input lineage | PASS | [phase0-legacy-scan.md](phase0-legacy-scan.md) |
 
 ## Canonical profile identity
@@ -40,7 +42,7 @@ Steam BuildID and the `sts2.dll` SHA-256 are recorded in the release verificatio
 - Classification: `UNSUPPORTED`
 - Reproduction input: `local-mods/workshop-snapshot-20261116-082333.manifest.json` and the captured snapshot directory.
 - Evidence: [phase0-workshop-snapshot.md](phase0-workshop-snapshot.md), which records the absent exact `0.113.1` directory and the observed `STS2-RitsuLib compat/0.113.0` variant.
-- Scope: exact compatibility-variant selection and dependent fresh runtime evidence remain outside this phase-zero slice; the immutable snapshot and profile remain valid for the next re-adaptation phase.
+- Scope: exact compatibility-variant selection and dependent fresh runtime evidence remain outside this input-freeze slice; the immutable game pin, Workshop snapshot, and profile remain valid for the next re-adaptation phase.
 
 ## Evidence lineage
 
@@ -53,4 +55,4 @@ dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csp
 git diff --check
 ```
 
-Snapshot reproduction is documented in [phase0-workshop-snapshot.md](phase0-workshop-snapshot.md). The profile can be loaded and validated from [phase0-canonical-input-profile.json](phase0-canonical-input-profile.json).
+Snapshot and game-input reproduction are documented in [phase0-workshop-snapshot.md](phase0-workshop-snapshot.md) and [phase0-1-01131-freeze.md](phase0-1-01131-freeze.md). The profile can be loaded and validated from [phase0-canonical-input-profile.json](phase0-canonical-input-profile.json).

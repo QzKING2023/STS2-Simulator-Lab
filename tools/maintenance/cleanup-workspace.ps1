@@ -19,10 +19,13 @@ shorter explicit -BeforeUtc after reviewing the printed candidate list.
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
     [switch]$Apply,
+    [switch]$DryRun,
     [switch]$Force,
     [ValidateRange(1, 3650)][int]$RetentionDays = 14,
     [datetime]$BeforeUtc = [DateTime]::UtcNow.AddDays(-$RetentionDays),
     [ValidateRange(1, 100)][int]$MaxDeleteGiB = 10,
+    [long]$MaxDeleteBytes = 0,
+    [ValidateRange(1, 100000)][int]$MaxDeleteCount = 1000,
     [switch]$SkipNativeBuildBinObj
 )
 
@@ -35,7 +38,14 @@ $nativeBuildRoot = [IO.Path]::GetFullPath((Join-Path $buildRoot 'native-build'))
 $nativeGameRoot = [IO.Path]::GetFullPath((Join-Path $buildRoot 'native-game'))
 $nowUtc = [DateTime]::UtcNow
 $cutoffUtc = $BeforeUtc.ToUniversalTime()
-$maxDeleteBytes = [decimal]$MaxDeleteGiB * [decimal](1GB)
+$maxDeleteBytes = if ($MaxDeleteBytes -gt 0) { [decimal]$MaxDeleteBytes } else { [decimal]$MaxDeleteGiB * [decimal](1GB) }
+
+if ($DryRun -and $Apply) {
+    throw 'Use either -DryRun or -Apply. A dry-run never deletes files.'
+}
+if ($MaxDeleteBytes -lt 0) {
+    throw '-MaxDeleteBytes cannot be negative.'
+}
 
 if ($cutoffUtc -gt $nowUtc) {
     throw "-BeforeUtc cannot be in the future. Received $cutoffUtc; current UTC is $nowUtc."
@@ -116,8 +126,15 @@ function Get-ReferenceSets {
             @(Get-Item -LiteralPath $root -Force)
         }
         elseif (Test-Path -LiteralPath $root -PathType Container) {
-            @(Get-ChildItem -LiteralPath $root -File -Recurse -Force -ErrorAction SilentlyContinue |
-                Where-Object { $_.Extension.ToLowerInvariant() -in $textExtensions })
+            if ($root -eq (Join-Path $repoRoot '.build/runs')) {
+                $manifestNames = @('run-manifest.json', 'retention-manifest.json', 'input-summary.json', 'canonical-input.json', 'build-manifest.json', 'contract-manifest.json', 'fixed-roster-matrix.json', 'summary.json', 'evidence-manifest.json', 'evidence-review.json')
+                @(Get-ChildItem -LiteralPath $root -File -Recurse -Force -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -in $manifestNames })
+            }
+            else {
+                @(Get-ChildItem -LiteralPath $root -File -Recurse -Force -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Extension.ToLowerInvariant() -in $textExtensions -and $_.Length -le 4MB })
+            }
         }
         else { @() }
 
@@ -151,6 +168,7 @@ function New-Candidate {
         Name = $Item.Name
         Path = [IO.Path]::GetFullPath($Item.FullName)
         RelativePath = $RelativePath
+        Classification = if ($Kind -eq 'transient') { 'scratch/disposable' } else { 'active revalidation' }
         LogicalBytes = [decimal]$Stats.LogicalBytes
         NonHardlinkBytes = [decimal]$Stats.NonHardlinkBytes
         FileCount = [long]$Stats.FileCount
@@ -181,9 +199,30 @@ if (Test-Path -LiteralPath $nativeBuildRoot -PathType Container) {
         $isStaging = $item.Name.StartsWith('.staging-', [StringComparison]::OrdinalIgnoreCase)
         $hasMarkers = (Test-Path -LiteralPath (Join-Path $item.FullName '.ready') -PathType Leaf) -and
             (Test-Path -LiteralPath (Join-Path $item.FullName 'build-manifest.json') -PathType Leaf)
+        $failureEvidence = $false
+        $retentionProtected = $false
+        foreach ($manifestName in @('run-manifest.json', 'retention-manifest.json', 'evidence-manifest.json')) {
+            $manifestPath = Join-Path $item.FullName $manifestName
+            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { continue }
+            try {
+                $manifestText = Get-Content -LiteralPath $manifestPath -Raw
+                if ($manifestName -eq 'retention-manifest.json') {
+                    $retention = $manifestText | ConvertFrom-Json
+                    if ($retention.classification -in @('canonical/retained', 'active revalidation')) { $retentionProtected = $true }
+                    if ($retention.classification -eq 'superseded' -and
+                        ([string]::IsNullOrWhiteSpace($retention.replacementManifest) -or [string]::IsNullOrWhiteSpace($retention.recoveryPointer))) {
+                        $failureEvidence = $true
+                    }
+                }
+                if ($manifestText -match '(?i)"(?:status|classification|stop|exitStatus)"\s*:\s*"(?:failed|blocked|partial|unsupported|runtimefailure|budgetexceeded|environmentblocked)"') {
+                    $failureEvidence = $true
+                }
+            }
+            catch { $failureEvidence = $true }
+        }
         $referenced = $nativeBuildRefs.Contains($item.Name)
-        if ($referenced) { $skippedReferenced++; continue }
-        if ($stats.ContainsReparsePoint -or (!$isStaging -and !$hasMarkers)) {
+        if ($referenced -or $retentionProtected) { $skippedReferenced++; continue }
+        if ($failureEvidence -or $stats.ContainsReparsePoint -or (!$isStaging -and !$hasMarkers)) {
             $skippedUnsafe++
             continue
         }
@@ -243,7 +282,7 @@ foreach ($item in Get-ChildItem -LiteralPath $buildRoot -Force) {
     }
     if ($latestUtc -gt $cutoffUtc) { $skippedRecent++; continue }
     [void]$candidates.Add([pscustomobject]@{
-        Kind = 'transient'; Name = $item.Name; Path = [IO.Path]::GetFullPath($item.FullName)
+        Kind = 'transient'; Classification = 'scratch/disposable'; Name = $item.Name; Path = [IO.Path]::GetFullPath($item.FullName)
         RelativePath = $relativePath; LogicalBytes = [decimal]$logicalBytes
         NonHardlinkBytes = [decimal]$nonHardlinkBytes; FileCount = [long]$fileCount
         LatestMtimeUtc = $latestUtc
@@ -254,11 +293,11 @@ $candidateBytes = [decimal]0
 foreach ($candidate in $candidates) { $candidateBytes += $candidate.LogicalBytes }
 $mode = if ($Apply) { 'APPLY' } else { 'DRY-RUN' }
 Write-Output "workspace-cleanup mode=$mode cutoffUtc=$cutoffUtc nativeBuildRefs=$($nativeBuildRefs.Count) nativeGameRefs=$($nativeGameRefs.Count)"
-Write-Output "workspace-cleanup candidates=$($candidates.Count) logical=$([string](Format-Bytes $candidateBytes)) skippedReferenced=$skippedReferenced skippedRecent=$skippedRecent skippedUnsafe=$skippedUnsafe"
+Write-Output "workspace-cleanup candidates=$($candidates.Count) logical=$([string](Format-Bytes $candidateBytes)) maxDeleteBytes=$([string](Format-Bytes $maxDeleteBytes)) maxDeleteCount=$MaxDeleteCount skippedReferenced=$skippedReferenced skippedRecent=$skippedRecent skippedUnsafe=$skippedUnsafe"
 foreach ($candidate in $candidates | Sort-Object Kind, Path) {
-    Write-Output ("candidate kind={0} path={1} logical={2} nonHardlink={3} latestUtc={4:o}" -f
-        $candidate.Kind, $candidate.Path, (Format-Bytes $candidate.LogicalBytes),
-        (Format-Bytes $candidate.NonHardlinkBytes), $candidate.LatestMtimeUtc)
+    Write-Output ("candidate kind={0} classification={1} path={2} logical={3} nonHardlink={4} latestUtc={5:o}" -f
+        $candidate.Kind, $candidate.Classification, $candidate.Path,
+        (Format-Bytes $candidate.LogicalBytes), (Format-Bytes $candidate.NonHardlinkBytes), $candidate.LatestMtimeUtc)
 }
 
 $auditPath = Join-Path $buildRoot 'cleanup-workspace-last.json'
@@ -267,24 +306,29 @@ $audit = [ordered]@{
     mode = $mode
     generatedUtc = $nowUtc.ToString('o')
     cutoffUtc = $cutoffUtc.ToString('o')
-    candidates = @($candidates | Select-Object Kind, Name, RelativePath, LogicalBytes, NonHardlinkBytes, FileCount, LatestMtimeUtc)
+    candidates = @($candidates | Select-Object Kind, Classification, Name, RelativePath, LogicalBytes, NonHardlinkBytes, FileCount, LatestMtimeUtc)
     protected = @('.build/runs', '.build/pinned-inputs', 'local-mods', 'src', 'tests', '.git')
+    limits = [ordered]@{ maxDeleteBytes = $maxDeleteBytes; maxDeleteCount = $MaxDeleteCount }
 }
 ($audit | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $auditPath -Encoding utf8
 
-if (-not $Apply) {
+if (-not $Apply -or $DryRun) {
     Write-Output 'workspace-cleanup summary status=NO_DELETE reason=Apply-switch-required'
     return
 }
 
 if ($candidateBytes -gt $maxDeleteBytes -and -not $Force) {
-    throw "Candidate size $([string](Format-Bytes $candidateBytes)) exceeds MaxDeleteGiB=$MaxDeleteGiB; rerun with -Force after review."
+    throw "Candidate size $([string](Format-Bytes $candidateBytes)) exceeds the deletion limit $([string](Format-Bytes $maxDeleteBytes)); rerun with -Force after review."
+}
+if ($candidates.Count -gt $MaxDeleteCount -and -not $Force) {
+    throw "Candidate count $($candidates.Count) exceeds MaxDeleteCount=$MaxDeleteCount; rerun with -Force after review."
 }
 
+$helperLog = $null
 if (-not $SkipNativeBuildBinObj) {
     $helper = Join-Path $PSScriptRoot 'cleanup-native-build.ps1'
     $helperLog = Join-Path $buildRoot 'cleanup-native-build-from-workspace.log'
-    & pwsh -NoProfile -File $helper -Apply -Confirm:$false -Before $cutoffUtc *> $helperLog
+    & pwsh -NoProfile -File $helper -Apply -Confirm:$false -Before $cutoffUtc -MaxDeleteBytes ([long]$maxDeleteBytes) -Force:$Force *> $helperLog
     if ($LASTEXITCODE -ne 0) { throw "cleanup-native-build.ps1 failed; see $helperLog" }
 }
 

@@ -10,7 +10,7 @@ Command:
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore
 ```
 
-Result: **PASS**; exit code `0`; `158` contract checks passed. The complete stdout/stderr capture is retained at `.build/phase0-core-baseline.log` (ignored build evidence).
+Result: **PASS**; exit code `0`; `178` contract checks passed. The complete stdout/stderr capture is retained at `.build/phase0-core-baseline.log` (ignored build evidence).
 
 The real profile was then loaded through `CanonicalInputProfileV1.FromJson` and validated through its public `Validate()` seam. Result: **PASS**, `errors=0`; capture: `.build/phase0-profile-validation.log`.
 

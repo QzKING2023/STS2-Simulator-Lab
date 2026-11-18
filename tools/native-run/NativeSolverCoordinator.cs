@@ -8,6 +8,8 @@ namespace OfflineSearchHarness;
 internal static class NativeSolverCoordinator
 {
  internal const string Policy="coordinator-one-step/v1";
+ internal const int MaximumSupportedDop=4;
+ internal static bool IsSupportedDop(int dop)=>dop is 1 or 2 or 4;
  internal static bool IsScenario(string s)=>NativePerformancePilot.IsScenario(s)||NativeDarv.IsScenario(s)||s is "solver-native-coordinator" or "solver-native-coordinator-replay";
  internal static bool Active=>IsScenario(NativeLifecycle.Scenario);
  internal static bool Switched;
@@ -34,7 +36,7 @@ internal static class NativeSolverCoordinator
   var c=Configuration;NativePerformancePilot.Validate(c,scenario);NativeFullRun.Validate(c.Run);if(c.Run!=null&&!NativeDarv.IsActTwoProfile(scenario))throw new NativeActionRejectedException("Full run requires composed Darv profile");
   if(c.ExecutionPolicy is not ("Guarded" or "RunToTerminal")||c.ReturnedAggregateNodeLimit is not (4096 or 16384)||c.ExecutionPolicy=="RunToTerminal"&&(c.Run==null||c.Probe))throw new NativeActionRejectedException("Unsupported declared execution policy/budget");
   if(c.EventChoiceProfile is not ("default" or "amalgamator-strikes" or "field-resist"))throw new NativeActionRejectedException("Unsupported event choice profile");
-  if(c.SearchParallelism is <1 or >2||c.SearchParallelism>Environment.ProcessorCount||c.Run==null&&(c.SearchParallelism!=1||c.ParallelProbe))throw new NativeActionRejectedException("Unsupported declared search parallelism/probe");string dir=Path.GetDirectoryName(replay)!;
+  if(!IsSupportedDop(c.SearchParallelism)||c.SearchParallelism>Environment.ProcessorCount||c.Run==null&&(c.SearchParallelism!=1||c.ParallelProbe))throw new NativeActionRejectedException("Unsupported declared search parallelism/probe");string dir=Path.GetDirectoryName(replay)!;
   if(c.Schema!="solver-coordinator-prefix/v1"||c.PrefixCount<0||(c.MaxActions<1||c.MaxActions>(c.Run==null?128:2000))||scenario.EndsWith("-replay")&&c.Probe||NativeBranchSearch.Sha(replay)!=c.InputSha||NativeBranchSearch.Sha(Path.Combine(dir,"choices.json"))!=c.ChoiceSha||NativeBranchSearch.Sha(Path.Combine(dir,"reward-choices.json"))!=c.RewardSha)throw new NativeActionRejectedException("Coordinator prefix schema/budget/input binding");
  }
  internal static string? Rejection(JsonElement q,bool stopOnDeath=true){
@@ -60,7 +62,7 @@ internal static class NativeSolverCoordinator
   void Need(bool ok,string why){if(!ok)throw new NativeDataException("Coordinator budget: "+why);}
   Need(q.GetProperty("engine").GetString()=="CombatSearchCoordinator"&&q.GetProperty("FixedBudget").GetBoolean(),"registered engine and fixed request");
   var p=q.GetProperty("Profile");var b=q.GetProperty("budget");long total=q.GetProperty("TotalExpandedNodes").GetInt64();
-  Need(expectedDop is 1 or 2&&p.GetProperty("BeamWidth").GetInt32()==8&&p.GetProperty("MaxExpandedNodes").GetInt32()==256&&p.GetProperty("SoftTimeBudgetMilliseconds").GetInt32()==10000&&b.GetProperty("dop").GetInt32()==expectedDop&&b.GetProperty("cancelSeconds").GetInt32()==15&&q.GetProperty("BudgetOverrideMilliseconds").GetInt32()==10000,"effective upstream-derived profile and declared parallelism");
+  Need(IsSupportedDop(expectedDop)&&p.GetProperty("BeamWidth").GetInt32()==8&&p.GetProperty("MaxExpandedNodes").GetInt32()==256&&p.GetProperty("SoftTimeBudgetMilliseconds").GetInt32()==10000&&b.GetProperty("dop").GetInt32()==expectedDop&&b.GetProperty("cancelSeconds").GetInt32()==15&&q.GetProperty("BudgetOverrideMilliseconds").GetInt32()==10000,"effective upstream-derived profile and declared parallelism");
   Need(q.GetProperty("ExpandedNodes").GetInt64()>=0&&total>=q.GetProperty("ExpandedNodes").GetInt64(),"selected versus aggregate work");
   var work=q.GetProperty("work");long sum=0;
   foreach(var member in work.GetProperty("attributions").EnumerateArray()){long n=member.GetProperty("ExpandedNodes").GetInt64();Need(n>=0,"nonnegative member work");sum+=n;}

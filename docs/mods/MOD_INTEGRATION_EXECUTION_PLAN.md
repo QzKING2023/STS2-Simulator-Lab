@@ -239,7 +239,7 @@ Simulator Lab 已经完成原版回放。下一阶段建立面向已编译 Mod �
 
 ## 可交给独立 Agent 的执行包
 
-由于编码工作会转移到其他 Agent，阶段被切成每次新上下文可完成的执行包。完整启动提示词放在 [Mod 适配阶段启动提示词](../prompts/MOD_ADAPTATION_STAGE_PROMPTS.md)。
+由于编码工作会转移到其他 Agent，阶段被切成每次新上下文可完成的执行包。当前测试版路线的统一启动提示词放在 [STS2 `0.113.0` Mod 重新适配阶段启动提示词](../prompts/MOD_RE_ADAPTATION_PHASE_PROMPTS_0113.md)；旧版 [Mod 适配阶段启动提示词](../prompts/MOD_ADAPTATION_STAGE_PROMPTS.md) 保留作 `0.111.0` 历史参考。
 
 | 阶段 | Agent 类型 | 前置 | 主要交付 |
 | --- | --- | --- | --- |

@@ -33,7 +33,7 @@ internal static partial class Program
  {
   if(!NativeThirdShop.Active||!NativeThirdShop.ValidAct(scenario,run!.CurrentActIndex)||run.CurrentRoom is not MerchantRoom shop)throw new InvalidOperationException("Integrated shop outside registered actual natural room/act");
   Action("ThirdShop",new{room=NativeIdentity.Ref(shop),profile=NativeThirdShop.Profile},()=>{
-   MerchantRoom=shop;NativeMerchant.Inventory=shop.GetLocalInventory();NativeMerchant.Closed=false;
+    MerchantRoom=shop;NativeMerchant.Inventory=NativeMerchant.LocalInventory();NativeMerchant.Closed=false;
    var inventory=NativeMerchant.Inventory;
    Observe("third-shop-attached",new{room=NativeIdentity.Ref(shop),inventory=NativeIdentity.Ref(inventory)});
    // No alternative effect execution: only offered default pickups are selected.
@@ -55,7 +55,7 @@ internal static partial class Program
     void Failed(PurchaseStatus status)=>failure=status.ToString();
     entry.PurchaseCompleted+=Completed;entry.PurchaseFailed+=Failed;
     bool success;int paid;NativeShopLedger.Begin(entry);
-    try{var task=entry.OnTryPurchaseWrapper(inventory,ignoreCost:false);Await(task,"Natural third shop original purchase and hooks");success=task.GetAwaiter().GetResult();paid=NativeShopLedger.Complete(cost);}
+    try{var task=NativeMerchant.Purchase(entry);Await(task,"Natural third shop original purchase and hooks");success=task.GetAwaiter().GetResult();paid=NativeShopLedger.Complete(cost);}
     finally{entry.PurchaseCompleted-=Completed;entry.PurchaseFailed-=Failed;NativeShopLedger.Clear();}
     if(!success||callbacks!=1||failure!=null||paid!=cost||entry.IsStocked)throw new NativeDataException("Third shop actual purchase/stock/payment mismatch");
     var acquired=player.Deck.Cards.Except(deck).Cast<object>().Concat(player.Relics.Except(relics)).Concat(player.Potions.Except(potions)).ToArray();

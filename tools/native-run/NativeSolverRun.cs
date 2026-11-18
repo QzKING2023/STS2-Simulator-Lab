@@ -32,7 +32,7 @@ internal static partial class Program
   CAction("RewardOffer",new{source="native-room-end"},()=>Await(RewardsCmd.OfferForRoomEnd(player!,run!.CurrentRoom!),"Solver run native room-end rewards"));
   NativeRewards.AssertConsumed();
   Observe("solver-run-reward-complete",new{before=cleaned,acquired=NativeRewards.AcquiredCards.Select(NativeIdentity.Ref).ToArray()});
-  Action("ProceedRewards",new{battle=1},()=>Await(RunManager.Instance.ProceedFromTerminalRewardsScreen(),"Solver run native proceed to map"));
+  Action("ProceedRewards",new{battle=1},()=>RunManager.Instance.ProceedFromTerminalRewardsScreen());
   TravelC();Ready();var second=CombatManager.Instance.DebugOnlyGetState()!;
   if(ReferenceEquals(first,second))throw new NativeDataException("Next battle reused previous CombatState");
   if(NativeSolverRun.Taking)CardContinuityC();

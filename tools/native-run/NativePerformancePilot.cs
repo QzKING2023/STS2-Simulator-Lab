@@ -9,11 +9,12 @@ internal static class NativePerformancePilot
 {
     internal static bool IsScenario(string s)=>s is "solver-character-pilot" or "solver-character-pilot-replay";
     internal static readonly string[] Characters=["Ironclad","Silent","Regent","Necrobinder","Defect"];
-    internal static bool IsFull(NativeSolverCoordinator.Plan? p)=>p?.Pilot=="character-full/v1";
+    internal static bool IsFull(NativeSolverCoordinator.Plan? p)=>p?.Pilot is "character-full/v1" or "character-full-dop4/v1";
     internal static void Validate(NativeSolverCoordinator.Plan p,string scenario)
     {
         if(IsFull(p)){
-            if(!NativeDarv.IsActTwoProfile(scenario)||!Characters.Contains(p.Character,StringComparer.Ordinal)||p.Run?.Schema!="native-full-run/v2"||p.PrefixCount!=0||p.MaxActions!=1000||p.Probe||p.SearchStudy||p.ParallelProbe||p.SearchParallelism!=2||p.ExecutionPolicy!="RunToTerminal"||p.ReturnedAggregateNodeLimit!=16384)
+            var expectedDop=p.Pilot=="character-full-dop4/v1"?4:2;
+            if(!NativeDarv.IsActTwoProfile(scenario)||!Characters.Contains(p.Character,StringComparer.Ordinal)||p.Run?.Schema!="native-full-run/v2"||p.PrefixCount!=0||p.MaxActions!=1000||p.Probe||p.SearchStudy||p.ParallelProbe||p.SearchParallelism!=expectedDop||p.ExecutionPolicy!="RunToTerminal"||p.ReturnedAggregateNodeLimit!=16384)
                 throw new NativeActionRejectedException("Full character pilot requires registered original run limits and Oracle policy");
             return;
         }
@@ -57,9 +58,11 @@ internal static class NativePerformancePilot
     internal static void Review(JsonElement header,JsonElement[] rows)
     {
         string scenario=header.GetProperty("scenario").GetString()!;
-        bool full=header.TryGetProperty("coordinatorProfile",out var c)&&c.ValueKind==JsonValueKind.Object&&c.TryGetProperty("Pilot",out var p)&&p.GetString()=="character-full/v1";
+        bool full=header.TryGetProperty("coordinatorProfile",out var c)&&c.ValueKind==JsonValueKind.Object;
         if(!IsScenario(scenario)&&!full)return;
         var config=header.GetProperty("coordinatorProfile").Deserialize<NativeSolverCoordinator.Plan>()??throw new NativeDataException("Pilot profile missing");
+        full=IsFull(config);
+        if(!IsScenario(scenario)&&!full)return;
         Validate(config,scenario);
         var created=rows.Single(r=>r.GetProperty("kind").GetString()=="new-run");
         string actual=created.GetProperty("detail").GetProperty("facts").GetProperty("character").GetString()!;

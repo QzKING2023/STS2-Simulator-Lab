@@ -38,6 +38,26 @@ A host or product surface such as UI, save, map, network, Steam, or cloud behavi
 An external adapter boundary that expresses reusable semantics for more than one Mod or content family without embedding a single-Mod special case.
 _Avoid_: Mod-specific shim, one-off adapter
 
+**Runtime compatibility family**:
+A set of game patch versions that share an evidenced adapter and runner contract for loading and executing inputs. Family membership does not imply identical cards, values, or content data.
+_Avoid_: version alias, patch-equivalent runtime
+
+**Data profile**:
+The patch-specific card, value, content, and input identity used to evaluate semantic correctness within a runtime compatibility family.
+_Avoid_: balance blob, patch alias
+
+**Source-version evidence**:
+An explicit manifest, compatibility-target, or assembly fact that identifies the game version a Mod input was built for; minimum-version hints and directory names alone are insufficient.
+_Avoid_: guessed source version, inferred compatibility
+
+**Adapter rule**:
+A versioned, auditable mapping from a declared source compatibility family to a target compatibility family, with explicit conditions and input/output digests.
+_Avoid_: patch hack, Mod-specific shim
+
+**Compatibility preflight**:
+A fail-closed inspection and staging step that decides whether a profile-bound input is `Ready`, `Repaired`, `Unsupported`, `RuntimeFailure`, or `Blocked` before a runner loads it.
+_Avoid_: compatibility proof, gameplay acceptance
+
 **Library compatibility foundation**:
 The shared BaseLib, RitsuLib, and MinionLib behavior required by dependent Mods before per-Mod compatibility work is accepted.
 
@@ -152,4 +172,10 @@ The version-specific directory selected for the target game, such as RitsuLib `c
 
 **Irreversible M2 boundary**:
 The fixed snapshot, manifest, DLL/PCK/resource bytes, target game version, dependency closure, registration identities, and accepted evidence are append-only inputs. They are never rewritten, replaced, re-packed, patched, or silently reclassified to make a gate pass.
+
+**Canonical-input profile**:
+A versioned, auditable description of the target game build, Mod snapshot, dependency closure, configuration, seeds, collector, adapter versions, and input digests used by a compatibility claim. Each profile is immutable after acceptance; a new game or collector version requires a new profile.
+
+**Re-adaptation baseline**:
+The first compatibility baseline established for a new canonical-input profile. It revalidates the applicable original flow, shared foundation, role-bearing roster, dual gates, and stability contract without converting evidence from an earlier profile into evidence for the new one.
 

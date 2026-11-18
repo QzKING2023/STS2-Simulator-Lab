@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using SimulatorLab.Core;
 #if SOLVER_GATE
 using CombatSolver;
 using CombatSolver.Engine.InCombat.Simulation;
@@ -20,9 +21,9 @@ internal static partial class Program
   try{
    VisiblePolicyProbe(combat,query);
    var low=SolverSettings.ResolvePerformanceValues(SolverSettings.ApplyPerformancePreset(SolverSettings.Current,SolverPerformancePreset.Low)).Profile;
-   // Reverse second repetition to expose order/warm-up effects instead of hiding them.
-   var cells=new[]{("LabBounded",1),("LabBounded",2),("UpstreamLow",1),("UpstreamLow",2)};
-   for(int repeat=1;repeat<=2;repeat++)foreach(var (profileName,dop) in repeat==1?cells:cells.Reverse()){
+   // Reverse the middle repetition to expose order/warm-up effects instead of hiding them.
+   var cells=new[]{("LabBounded",1),("LabBounded",2),("LabBounded",4),("UpstreamLow",1),("UpstreamLow",2),("UpstreamLow",4)};
+   for(int repeat=1;repeat<=3;repeat++)foreach(var (profileName,dop) in repeat==2?cells.Reverse():cells){
     if(clock.Elapsed.TotalSeconds>=75)throw new TimeoutException("Per-root study wall admission budget");
     var profile=profileName=="LabBounded"?baseline.Profile:low with{StopPortfolioAtHpTarget=false};
     var policy=baseline with{Profile=profile,MaxDegreeOfParallelism=dop,FixedBudget=true,BudgetOverrideMilliseconds=profile.SoftTimeBudgetMilliseconds,PrimaryIncumbents=null};
@@ -41,7 +42,15 @@ internal static partial class Program
      if(a.Kind==PlanActionKind.UsePotion){var p=player!.GetPotionAtSlotIndex(a.PotionSlot);legal=p!=null&&p.Id.Entry==a.PotionId&&p.PassesCustomUsabilityCheck;}
     }
     process.Refresh();
-    records.Add(new{profileName,dop,repeat,requestedProfile=profile,cancellationSeconds=10,wallMilliseconds=timer.Elapsed.TotalMilliseconds,cpuMilliseconds=process.TotalProcessorTime.TotalMilliseconds-cpu,allocatedBytes=GC.GetTotalAllocatedBytes(false)-allocated,gen0=GC.CollectionCount(0)-g0,gen1=GC.CollectionCount(1)-g1,gen2=GC.CollectionCount(2)-g2,error,sourceUnchanged=pure,legalFirst=legal,result=result==null?null:new{boundary=result.BoundaryReason.ToString(),result.TotalExpandedNodes,result.ExpandedNodes,result.MaxParallelExpansionConcurrency,result.ParallelExpansionWorkItems,elapsedMilliseconds=result.TotalSearchElapsed.TotalMilliseconds,work=result.SearchWorkAttributions,actions=result.BestNode.Actions,actionHash=Hash(JsonSerializer.Serialize(result.BestNode.Actions,Json)),result.StartTurnNumber,result.DeathTurn,result.CombatEndedTurn,quality=new{result.Snapshot.PlayerHp,result.Snapshot.ProjectedPlayerHp,result.Snapshot.PlayerDead,result.Snapshot.AllEnemiesDead,result.Snapshot.HasRisk,unmirrored=result.UnmirroredDetails()},forecastExact=result.Forecast.IsExactForModeledDamage}});
+    var cancellationReason=result==null?SearchCancellationReasonV1.RuntimeFailure:result.BoundaryReason switch{SearchBoundaryReason.TimeLimit=>SearchCancellationReasonV1.TimeBudget,SearchBoundaryReason.NodeLimit=>SearchCancellationReasonV1.NodeBudget,_=>SearchCancellationReasonV1.Completed};
+     var actionDigest=result==null?null:Hash(JsonSerializer.Serialize(result.BestNode.Actions,Json));
+     var stateDigest=Hash(State().GetRawText());
+     var rngDigest=Hash(live);
+     var parentDigest=Hash(parentBefore);
+     // The study file is emitted before the enclosing trace is sealed, so no
+     // per-cell trace digest exists here. Keep it null rather than hashing
+     // synthetic metadata and presenting that as a trace digest.
+     records.Add(new{telemetrySchema="search-query-telemetry/v1",profileName,dop,repeat,requestedProfile=profile,cancellationSeconds=10,cancellationReason,wallMilliseconds=timer.Elapsed.TotalMilliseconds,cpuMilliseconds=process.TotalProcessorTime.TotalMilliseconds-cpu,allocatedBytes=GC.GetTotalAllocatedBytes(false)-allocated,gen0=GC.CollectionCount(0)-g0,gen1=GC.CollectionCount(1)-g1,gen2=GC.CollectionCount(2)-g2,error,sourceUnchanged=pure,legalFirst=legal,actionDigest,stateDigest,rngDigest,parentDigest,parentBranchUnchanged=pure,traceDigest=(string?)null,result=result==null?null:new{boundary=result.BoundaryReason.ToString(),result.TotalExpandedNodes,result.ExpandedNodes,result.MaxParallelExpansionConcurrency,result.ParallelExpansionWorkItems,elapsedMilliseconds=result.TotalSearchElapsed.TotalMilliseconds,work=result.SearchWorkAttributions,actions=result.BestNode.Actions,actionHash=actionDigest,result.StartTurnNumber,result.DeathTurn,result.CombatEndedTurn,quality=new{result.Snapshot.PlayerHp,result.Snapshot.ProjectedPlayerHp,result.Snapshot.PlayerDead,result.Snapshot.AllEnemiesDead,result.Snapshot.HasRisk,unmirrored=result.UnmirroredDetails()},forecastExact=result.Forecast.IsExactForModeledDamage}});
     Write("search-study-"+query+".json",new{query,root=NativeEvidence.Root,context=NativeEvidence.Context,information="Oracle",continuation=live,nativeState=State(),records,complete=false,scope="same immutable root; no candidate deployment; 10s cooperative cancellation is separate from requested preset",commonPolicy="no HP early stop, no portfolio/novelty, Smart potions; existing scoring unchanged"});
     if(!pure)throw new NativeDataException("Search study mutated root/native/RNG");
    }

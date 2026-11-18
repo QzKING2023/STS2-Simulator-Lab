@@ -61,7 +61,7 @@ internal static partial class Program
     CAction("EventRewards",new{source="native event combat room end"},()=>Await(RewardsCmd.OfferForRoomEnd(player!,child),"Original event combat rewards"));
     CAction("EventProceed",new{parent=NativeIdentity.Ref(parent),child=NativeIdentity.Ref(child)},()=>{
      Observe("ef-proceed-start",new{parent=NativeIdentity.Ref(parent),child=NativeIdentity.Ref(child)});
-     Await(RunManager.Instance.ProceedFromTerminalRewardsScreen(),"Original terminal reward proceed");
+     RunManager.Instance.ProceedFromTerminalRewardsScreen();
      Observe("ef-room-resume-return",new{parent=NativeIdentity.Ref(parent),child=NativeIdentity.Ref(child)});
      var actual=NativeEventFlow.ResumeTask??throw new NativeDataException("No actual EventModel.Resume task");
      if(scenario=="event-resume-budget")loop.RunUntilCompleted(actual,TimeSpan.FromMilliseconds(50),"Labelled bounded actual Resume task wait");else Await(actual,"Actual EventModel.Resume completion");

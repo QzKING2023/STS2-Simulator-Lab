@@ -75,7 +75,7 @@ internal static partial class Program
    void Fail(PurchaseStatus status){failure=status.ToString();Observe("mc-failed",new{entry=NativeIdentity.Ref(entry),failure});}
    entry.PurchaseCompleted+=Complete;entry.PurchaseFailed+=Fail;NativeMerchantExpansion.Current=entry;
    bool success;
-   try{var task=entry.OnTryPurchaseWrapper(inventory,ignoreCost:false);Await(task,"Native relic/potion purchase including stock and Hook");success=task.GetAwaiter().GetResult();}
+   try{var task=NativeMerchant.Purchase(entry);Await(task,"Native relic/potion purchase including stock and Hook");success=task.GetAwaiter().GetResult();}
    finally{NativeMerchantExpansion.Current=null;entry.PurchaseCompleted-=Complete;entry.PurchaseFailed-=Fail;}
    if(scenario=="merchant-native-fault")throw new InvalidOperationException("labelled transaction fault after actual purchase");
    if(success&&!(offered is RelicModel r&&player.Relics.Contains(r)||offered is PotionModel p&&player.Potions.Contains(p)))throw new NotSupportedException("Native transaction acquisition replaced/declined offered instance");
@@ -90,7 +90,7 @@ internal static partial class Program
    if(scenario=="merchant-native-hook")Await(RelicCmd.Obtain(ModelDb.Relic<MawBank>().ToMutable(),player!),"Declared native MawBank obtain");
    if(scenario is "merchant-native-courier" or "merchant-native-stale")Await(RelicCmd.Obtain(ModelDb.Relic<TheCourier>().ToMutable(),player!),"Declared native Courier obtain");
    Await(RunManager.Instance.EnterRoomDebug(RoomType.Shop,showTransition:false),"Original shop entry");
-   MerchantRoom=(MerchantRoom)run!.CurrentRoom!;NativeMerchant.Inventory=MerchantRoom.GetLocalInventory();
+   MerchantRoom=(MerchantRoom)run!.CurrentRoom!;NativeMerchant.Inventory=NativeMerchant.LocalInventory();
    if(scenario=="merchant-native-poor")Await(PlayerCmd.LoseGold(player!.Gold,player,MegaCrit.Sts2.Core.Entities.Gold.GoldLossType.Spent),"Declared empty purse");
    return new{nativeInventory=NativeIdentity.Ref(NativeMerchant.Inventory)};
   });

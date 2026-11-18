@@ -76,7 +76,7 @@ internal static partial class Program
             else if(scenario=="rewards-natural"){
                 TravelC();Battle();if(terminal==NativeRunTerminal.Death)return;
                 CAction("RewardOffer",new{source="native-room-end"},()=>Await(RewardsCmd.OfferForRoomEnd(player!,run!.CurrentRoom!),"Native room-end collection"));
-                Await(RunManager.Instance.ProceedFromTerminalRewardsScreen(),"Native proceed from rewards");
+                RunManager.Instance.ProceedFromTerminalRewardsScreen();
                 var gained=player!.Potions.ToArray();TravelC();CardContinuityC();
                 var choices=(from p in gained from t in new Creature?[]{null}.Concat(CombatManager.Instance.DebugOnlyGetState()!.Creatures.Cast<Creature?>()) where p.IsValidTarget(t)&&p.PassesCustomUsabilityCheck&&(p.Usage is PotionUsage.CombatOnly or PotionUsage.AnyTime) select(p,t)).ToArray();
                 if(choices.Length==0)throw new NotSupportedException("No naturally acquired usable potion at next battle");UsePotionC(choices[0].p,choices[0].t);

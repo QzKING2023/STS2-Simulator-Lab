@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Buffers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using SimulatorLab.Core;
@@ -28,6 +29,9 @@ internal static class NativeIdentity
 internal static class NativeEvidence
 {
     static StreamWriter? writer;
+    static readonly HashSet<string> FlushBoundaries = ["confirmed", "battle-victory-cleanup", "rewards-completed", "next-combat-first-play", "room-complete", "death", "footer"];
+    const int FlushEventBlockSize = 32;
+    static int pendingEvents;
     static long count,bytes;
     static string chain="";
     static readonly Dictionary<string,int> kinds=[];
@@ -38,10 +42,24 @@ internal static class NativeEvidence
     internal static long Quota=512L*1024*1024;
     internal static bool SinkFault;
     internal static string Hash(string value)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    static string Hash(string previous,ReadOnlySpan<byte> raw)
+    {
+        byte[] prefix=Encoding.UTF8.GetBytes(previous);
+        byte[] input=new byte[prefix.Length+raw.Length];
+        prefix.CopyTo(input,0);
+        raw.CopyTo(input.AsSpan(prefix.Length));
+        return Convert.ToHexString(SHA256.HashData(input));
+    }
     internal static void Open(string output,object header)
     {
-        writer=new StreamWriter(new FileStream(Path.Combine(output,"trace.jsonl"),FileMode.CreateNew,FileAccess.Write,FileShare.Read),new UTF8Encoding(false)){AutoFlush=true,NewLine="\n"};
+        writer=new StreamWriter(new FileStream(Path.Combine(output,"trace.jsonl"),FileMode.CreateNew,FileAccess.Write,FileShare.Read,64*1024,FileOptions.SequentialScan),new UTF8Encoding(false),64*1024){AutoFlush=false,NewLine="\n"};
+        pendingEvents=0;
         Emit("header",header);
+    }
+    static void FlushBlock()
+    {
+        writer?.Flush();
+        pendingEvents=0;
     }
     internal static void Emit(string kind,object? detail=null)
     {
@@ -50,13 +68,27 @@ internal static class NativeEvidence
         try{
             if(SinkFault)throw new IOException("labelled trace sink control");
             var payload=JsonSerializer.SerializeToElement(new{schema="native-event/v1",kind,root=Root,context=Context,detail},Program.Json);
-            string raw=JsonSerializer.Serialize(payload);
-            string hash=Hash(chain+raw);
-            string line=JsonSerializer.Serialize(new{seq=count+1,prev=chain,payload,hash});
-            long next=Encoding.UTF8.GetByteCount(line)+1;
+            byte[] raw=JsonSerializer.SerializeToUtf8Bytes(payload);
+            string hash=Hash(chain,raw);
+            var buffer=new ArrayBufferWriter<byte>(raw.Length+160);
+            using(var json=new Utf8JsonWriter(buffer,new JsonWriterOptions{Indented=false}))
+            {
+                json.WriteStartObject();
+                json.WriteNumber("seq",count+1);
+                json.WriteString("prev",chain);
+                json.WritePropertyName("payload");
+                json.WriteRawValue(raw,true);
+                json.WriteString("hash",hash);
+                json.WriteEndObject();
+                json.Flush();
+            }
+            long next=buffer.WrittenCount+1;
             if(bytes+next>Quota)throw new NativeDataException("Trace quota exceeded; data incomplete");
-            writer.WriteLine(line);count++;bytes+=next;chain=hash;
+            writer.Write(Encoding.UTF8.GetString(buffer.WrittenSpan));
+            writer.Write('\n');
+            count++;bytes+=next;chain=hash;pendingEvents++;
             kinds[kind]=kinds.GetValueOrDefault(kind)+1;
+            if(pendingEvents>=FlushEventBlockSize||FlushBoundaries.Contains(kind))FlushBlock();
         }catch(Exception ex){Failure=ex;}
     }
     internal static void Ensure()
@@ -66,6 +98,7 @@ internal static class NativeEvidence
     internal static object Finish(string output,bool success)
     {
         Emit("footer",new{success,requiredScope="N2-native-slice",counts=kinds.ToDictionary(k=>k.Key,k=>k.Value),priorCount=count});
+        FlushBlock();
         writer?.Dispose();writer=null;
         var ledger=new{schema="native-trace-seal/v1",count,bytes,chain,complete=success&&Failure==null,mode=Mode,missingReasons=Failure==null?Array.Empty<string>():[Failure.Message]};
         File.WriteAllText(Path.Combine(output,"trace-seal.json"),JsonSerializer.Serialize(ledger,Program.Json));

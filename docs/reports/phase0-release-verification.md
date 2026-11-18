@@ -2,7 +2,7 @@
 
 Date: 2026-11-16 (Asia/Shanghai)
 
-This read-only check binds the game side of the canonical input profile. No game or Workshop binary was copied, repacked, decompiled, or modified.
+This read-only check binds the game side of the canonical input profile. The live installation was not modified; the separate ignored `.build/pinned-inputs/sts2-0.113.1` directory contains only the 21 files required by the local input lock and is not submitted to Git.
 
 | Input | Observed value | Evidence |
 |---|---|---|

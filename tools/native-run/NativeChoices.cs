@@ -16,6 +16,28 @@ using SimulatorLab.Core;
 
 namespace OfflineSearchHarness;
 
+// CardSelectCmd no longer exposes the old process-wide UseSelector/Selector
+// members in v0.113.1. Keep the host-owned scope separate from game state and
+// let the existing Harmony choice probes continue to own selection behavior.
+internal static class NativeCardSelector
+{
+    internal static ICardSelector? Selector { get; private set; }
+
+    internal static IDisposable UseSelector(ICardSelector selector)
+    {
+        var previous = Selector;
+        Selector = selector;
+        return new Scope(() => Selector = previous);
+    }
+
+    private sealed class Scope(Action release) : IDisposable
+    {
+        private Action? _release = release;
+
+        public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+    }
+}
+
 internal sealed record NativeChoiceAnswer(string Request,string Context,string Stamp,string[] Selected);
 internal sealed class NativeChoices : ICardSelector
 {
