@@ -197,6 +197,8 @@ Check("current catalog digest lineage is profile-bound", currentCatalog.ProfileI
 var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), currentProfile);
 Check("current profile closure includes P3MakotoMod without missing dependencies", currentFoundationResolution.DependencyClosure.Contains("P3MakotoMod") && currentFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
 Check("current profile keeps exact variant gaps explicit", currentFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && currentFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
+var profileClosureResolution = DependencyResolver.Resolve(currentCatalog, currentProfile);
+Check("profile closure resolver rejects unsupported exact variants without fallback", profileClosureResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && profileClosureResolution.SelectedVariants.All(v => v.TargetGameVersion == currentProfile.TargetGameVersion));
 Check("assembly profile target pins canonical 0.113.1 build", AssemblyProfileTargetV1.Validate(currentProfile).Count == 0);
 var assemblyRules = ModCompatibilityRuleSetV1.FromJson(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json"))).WithComputedDigest();
 Check("assembly rule set validates source/target pair deterministically", assemblyRules.Validate(currentProfile).Count == 0 && assemblyRules.Rules.Count == 2 && assemblyRules.RuleSetDigest == assemblyRules.Normalize().WithComputedDigest().RuleSetDigest);
@@ -271,6 +273,7 @@ var cacheLabelMismatch = cache.Materialize(currentProfile, cacheRequest with { S
 var sourceAfter = File.ReadAllBytes(cacheSourcePath);
 var repairedPath = cacheFirst.Artifact is null ? "" : Path.Combine(cacheRoot, cacheFirst.Artifact.RepairedRelativePath.Replace('/', Path.DirectorySeparatorChar));
 Check("harmless API drift writes a repaired copy with source/repaired digests", cacheFirst.IsSuccess && cacheFirst.Artifact!.Validate().Count == 0 && cacheFirst.Artifact.SourceAssemblySha256 != cacheFirst.Artifact.RepairedAssemblySha256 && File.Exists(repairedPath));
+Check("repaired-copy cache records recovery pointer and cache provenance", cacheFirst.IsSuccess && cacheFirst.Artifact!.CacheKey.Length == 64 && cacheFirst.Artifact.RecoveryPointer == cacheFirst.Artifact.RepairedRelativePath && cacheFirst.Artifact.SourceProvenance == "read-only-source/v1");
 Check("repaired-copy cache replay is deterministic", cacheReplay.IsSuccess && cacheReplay.Artifact!.ReportDigest == cacheFirst.Artifact!.ReportDigest && cacheReplay.Errors.Count == 0);
 Check("repaired-copy cache rejects provenance label mismatch", !cacheLabelMismatch.IsSuccess && cacheLabelMismatch.Errors.Any(x => x.Code == "CACHE-013"));
 Check("repaired-copy cache preserves original bytes", sourceBefore.SequenceEqual(sourceAfter));

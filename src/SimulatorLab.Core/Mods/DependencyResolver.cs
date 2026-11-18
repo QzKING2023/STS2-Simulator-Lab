@@ -45,6 +45,49 @@ public static class DependencyResolver
         => Resolve(catalog, requestedModIds, TargetGameVersion);
 
     /// <summary>
+    /// Resolves the complete dependency closure declared by a canonical
+    /// profile.  A profile is an immutable input boundary, so this overload
+    /// treats its closure as the requested roots and refuses to silently add
+    /// an undeclared package or substitute a different package version.
+    /// </summary>
+    public static DependencyResolution Resolve(ModCatalog catalog, CanonicalInputProfileV1 profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var expected = NormalizeProfileClosure(profile.DependencyClosure);
+        var result = Resolve(catalog, expected.Ids, profile);
+        var diagnostics = result.Diagnostics.ToList();
+
+        foreach (var malformed in expected.Errors)
+            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, "<profile>/dependencyClosure", null, malformed));
+
+        var actual = result.DependencyClosure.ToHashSet(StringComparer.Ordinal);
+        foreach (var id in expected.Ids.Where(x => !actual.Contains(x)).OrderBy(x => x, StringComparer.Ordinal))
+            diagnostics.Add(new(ModCatalogErrorCode.DependencyMissing, id, id,
+                $"profile dependency closure member '{id}' was not resolved"));
+        foreach (var id in actual.Where(x => !expected.Ids.Contains(x, StringComparer.Ordinal)).OrderBy(x => x, StringComparer.Ordinal))
+            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, id, null,
+                $"resolved dependency closure contains undeclared profile member '{id}'"));
+
+        foreach (var row in expected.Versioned)
+        {
+            if (catalog.Manifests.FirstOrDefault(x => x.ModId == row.Id) is not { } manifest)
+                continue;
+            if (!string.Equals(manifest.Version, row.Version, StringComparison.Ordinal))
+                diagnostics.Add(new(ModCatalogErrorCode.UnsupportedVersion, row.Id, null,
+                    $"profile requires {row.Id}@{row.Version}, catalog provides {manifest.Version}"));
+        }
+
+        return result with
+        {
+            Diagnostics = diagnostics
+                .DistinctBy(d => (d.Code, d.ModId, d.DependencyId, d.Message))
+                .OrderBy(d => d.Code).ThenBy(d => d.ModId, StringComparer.Ordinal)
+                .ThenBy(d => d.DependencyId ?? "", StringComparer.Ordinal)
+                .ThenBy(d => d.Message, StringComparer.Ordinal).ToList()
+        };
+    }
+
+    /// <summary>
     /// Resolves a catalog for an explicit canonical-input target. The legacy
     /// overload remains pinned to the historical 0.111.0 profile; new
     /// re-adaptation runs must pass the profile's target version here.
@@ -52,7 +95,20 @@ public static class DependencyResolver
     public static DependencyResolution Resolve(ModCatalog catalog, IEnumerable<string>? requestedModIds, string targetGameVersion)
     {
         var diagnostics = new List<DependencyDiagnostic>();
-        var manifests = catalog.Manifests.ToDictionary(m => m.ModId, StringComparer.Ordinal);
+        var duplicateManifestGroups = catalog.Manifests
+            .Where(m => !string.IsNullOrWhiteSpace(m.ModId))
+            .GroupBy(m => m.ModId, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .ToList();
+        foreach (var group in duplicateManifestGroups)
+            diagnostics.Add(new(ModCatalogErrorCode.DuplicateId, group.Key, null,
+                $"catalog contains duplicate mod id '{group.Key}'"));
+        // Keep one deterministic row for graph traversal.  The duplicate
+        // diagnostic above is retained and makes the resolution fail closed.
+        var manifests = catalog.Manifests
+            .GroupBy(m => m.ModId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.ManifestRelativePath, StringComparer.Ordinal).First(), StringComparer.Ordinal);
         var nodes = manifests.Values.OrderBy(m => m.ModId, StringComparer.Ordinal)
             .Select(m => new DependencyGraphNode(m.ModId, m.Version, m.Source.WorkshopId, false, m)).ToList();
         var selected = SelectRoots(manifests, requestedModIds, diagnostics);
@@ -67,7 +123,7 @@ public static class DependencyResolver
                 $"catalog target must be exactly {targetGameVersion}"));
         if (catalog.Errors.Any(e => e.Code == ModCatalogErrorCode.DuplicateId))
             diagnostics.Add(new(ModCatalogErrorCode.DuplicateId, "<catalog>", null, "catalog contains duplicate mod ids"));
-        foreach (var error in catalog.Errors.Where(e => e.Code is ModCatalogErrorCode.InvalidValue or ModCatalogErrorCode.UnsupportedVersion))
+        foreach (var error in catalog.Errors.Where(e => e.Code is ModCatalogErrorCode.DependencyMissing or ModCatalogErrorCode.UnsupportedVersion or ModCatalogErrorCode.InvalidValue or ModCatalogErrorCode.DuplicateId or ModCatalogErrorCode.RuntimeFailure))
             diagnostics.Add(new(error.Code, error.Path, null, error.Message));
 
         var visiting = new HashSet<string>(StringComparer.Ordinal);
@@ -91,7 +147,8 @@ public static class DependencyResolver
             targetGameVersion, nodes, edges.OrderBy(e => e.SourceModId, StringComparer.Ordinal)
                 .ThenBy(e => e.TargetModId, StringComparer.Ordinal).ToList(),
             variants.OrderBy(v => v.ModId, StringComparer.Ordinal).ToList(),
-            closure.OrderBy(x => x, StringComparer.Ordinal).ToList(), order, cycles, diagnostics);
+            closure.OrderBy(x => x, StringComparer.Ordinal).ToList(), order, cycles,
+            diagnostics.DistinctBy(d => (d.Code, d.ModId, d.DependencyId, d.Message)).ToList());
     }
 
     /// <summary>
@@ -141,6 +198,33 @@ public static class DependencyResolver
         return roots.Where(manifests.ContainsKey).ToHashSet(StringComparer.Ordinal);
     }
 
+    private sealed record ProfileClosure(IReadOnlyList<string> Ids, IReadOnlyList<(string Id, string Version)> Versioned, IReadOnlyList<string> Errors);
+
+    private static ProfileClosure NormalizeProfileClosure(IReadOnlyList<string> values)
+    {
+        var ids = new List<string>();
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        var versioned = new List<(string Id, string Version)>();
+        var errors = new List<string>();
+        foreach (var raw in values ?? [])
+        {
+            var value = raw?.Trim() ?? "";
+            if (value.Length == 0) { errors.Add("profile dependency closure contains an empty identity"); continue; }
+            var at = value.IndexOf('@');
+            var id = at < 0 ? value : value[..at].Trim();
+            var version = at < 0 ? "" : value[(at + 1)..].Trim();
+            if (id.Length == 0 || (at >= 0 && !TryParseVersion(version, out _)))
+            {
+                errors.Add($"profile dependency closure identity '{value}' is malformed");
+                continue;
+            }
+            if (!seenIds.Add(id)) errors.Add($"profile dependency closure contains duplicate identity '{id}'");
+            else ids.Add(id);
+            if (at >= 0) versioned.Add((id, version));
+        }
+        return new(ids.OrderBy(x => x, StringComparer.Ordinal).ToList(), versioned, errors);
+    }
+
     private static void Visit(string id, IReadOnlyDictionary<string, ModManifest> manifests, HashSet<string> closure,
         List<DependencyGraphEdge> edges, List<SelectedModVariant> variants, List<DependencyDiagnostic> diagnostics,
         HashSet<string> visiting, HashSet<string> visited, List<string> path, string targetGameVersion)
@@ -155,13 +239,18 @@ public static class DependencyResolver
         }
         visiting.Add(id); path.Add(id); closure.Add(id);
         ValidateManifest(manifest, diagnostics, targetGameVersion);
-        var variant = manifest.CompatibilityVariants.FirstOrDefault(v =>
-            string.Equals(v.TargetGameVersion, targetGameVersion, StringComparison.Ordinal));
-        if (manifest.CompatibilityVariants.Count > 0 && variant is null)
+        var exactVariants = ModCatalogParser.SelectExactVariants(manifest, targetGameVersion);
+        if (manifest.CompatibilityVariants.Count > 0 && exactVariants.Count == 0)
             diagnostics.Add(new(ModCatalogErrorCode.UnsupportedVersion, id, null,
                 $"no exact compatibility variant for {targetGameVersion}"));
-        else if (variant is not null)
+        else if (exactVariants.Count > 1)
+            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, id, null,
+                $"multiple exact compatibility variants for {targetGameVersion}"));
+        else if (exactVariants.Count == 1)
+        {
+            var variant = exactVariants[0];
             variants.Add(new(id, targetGameVersion, variant.RelativeDirectory, variant.Files, "exact target match"));
+        }
 
         foreach (var dep in manifest.Dependencies.OrderBy(d => d.ModId, StringComparer.Ordinal))
         {

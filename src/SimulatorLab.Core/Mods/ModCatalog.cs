@@ -233,6 +233,31 @@ public static class ModCatalogParser
         };
     }
 
+    /// <summary>
+    /// Returns only variants whose target identity is exactly the requested
+    /// profile target.  Callers must not use a nearest or family-level
+    /// fallback: an empty result is an explicit unsupported-version stop and
+    /// multiple rows are an invalid catalog input.
+    /// </summary>
+    public static IReadOnlyList<ModCompatibilityVariant> SelectExactVariants(
+        ModManifest manifest, CanonicalInputProfileV1 profile)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(profile);
+        return SelectExactVariants(manifest, profile.TargetGameVersion);
+    }
+
+    public static IReadOnlyList<ModCompatibilityVariant> SelectExactVariants(
+        ModManifest manifest, string targetGameVersion)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        var target = (targetGameVersion ?? "").Trim().TrimStart('v', 'V');
+        return manifest.CompatibilityVariants
+            .Where(v => string.Equals(v.TargetGameVersion, target, StringComparison.Ordinal))
+            .OrderBy(v => v.RelativeDirectory, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     private static ModManifest? ParseManifest(JsonElement json, string path, ModSource source, IReadOnlyList<ModFileSummary> files, string target, string itemDir, List<ModCatalogError> errors)
     {
         foreach (var field in RequiredManifestFields) if (!json.TryGetProperty(field, out var p) || p.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(p.GetString())) { errors.Add(new(ModCatalogErrorCode.MissingField, path, $"required field '{field}' is missing")); return null; }
@@ -249,6 +274,9 @@ public static class ModCatalogParser
         }
         var package = files.Where(f => !f.RelativePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || string.Equals(f.RelativePath, path, StringComparison.OrdinalIgnoreCase)).ToList();
         var variants = ParseVariants(files, itemDir, path, target, errors);
+        foreach (var duplicate in variants.GroupBy(v => v.TargetGameVersion, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            errors.Add(new(ModCatalogErrorCode.InvalidValue, path,
+                $"compatibility target '{duplicate.Key}' is declared more than once"));
         var sourceEvidence = ResolveSourceVersionEvidence(json, path, files, itemDir, variants);
         var hasDll = json.TryGetProperty("has_dll", out var hd) && hd.ValueKind == JsonValueKind.True || files.Any(f => f.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         var hasPck = json.TryGetProperty("has_pck", out var hp) && hp.ValueKind == JsonValueKind.True || files.Any(f => f.RelativePath.EndsWith(".pck", StringComparison.OrdinalIgnoreCase));
