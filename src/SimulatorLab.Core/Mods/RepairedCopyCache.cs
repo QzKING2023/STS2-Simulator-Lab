@@ -33,6 +33,19 @@ public sealed record RepairedCopyArtifactV1
     public string SourceAssemblySha256 { get; init; } = "";
     public string RepairedAssemblySha256 { get; init; } = "";
     public string RepairedRelativePath { get; init; } = "";
+    /// <summary>
+    /// Stable cache key used to derive the repaired-copy directory. Keeping it
+    /// in the report makes a cache hit auditable without exposing the source
+    /// machine path.
+    /// </summary>
+    public string CacheKey { get; init; } = "";
+    /// <summary>
+    /// Relative recovery pointer for the runner. It deliberately points into
+    /// the dedicated cache root and never back to the source input.
+    /// </summary>
+    public string RecoveryPointer { get; init; } = "";
+    /// <summary>Declares that this artifact was produced from a read-only source.</summary>
+    public string SourceProvenance { get; init; } = "read-only-source/v1";
     public bool OriginalBytesPreserved { get; init; }
     public string ReportDigest { get; init; } = "";
 
@@ -56,6 +69,13 @@ public sealed record RepairedCopyArtifactV1
         if (!IsSha256(RepairedAssemblySha256)) errors.Add("Repaired assembly digest is missing or malformed.");
         if (string.IsNullOrWhiteSpace(RepairedRelativePath) || Path.IsPathRooted(RepairedRelativePath))
             errors.Add("Repaired-copy path must be a non-rooted relative path.");
+        if (!IsSha256(CacheKey)) errors.Add("Repaired-copy cache key is missing or malformed.");
+        if (string.IsNullOrWhiteSpace(RecoveryPointer) || Path.IsPathRooted(RecoveryPointer))
+            errors.Add("Repaired-copy recovery pointer must be a non-rooted relative path.");
+        else if (!string.Equals(RecoveryPointer, RepairedRelativePath, StringComparison.Ordinal))
+            errors.Add("Repaired-copy recovery pointer does not match the repaired path.");
+        if (!string.Equals(SourceProvenance, "read-only-source/v1", StringComparison.Ordinal))
+            errors.Add("Repaired-copy source provenance is unsupported.");
         if (!OriginalBytesPreserved) errors.Add("Original assembly bytes must be preserved.");
         if (!IsSha256(ReportDigest)) errors.Add("Repaired-copy report digest is missing or malformed.");
         else if (!string.Equals(ReportDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase))
@@ -168,6 +188,8 @@ public sealed class RepairedCopyCacheV1
             SourceAssemblySha256 = sourceDigest,
             RepairedAssemblySha256 = Sha256(repairedBytes),
             RepairedRelativePath = relativePath.Replace(Path.DirectorySeparatorChar, '/'),
+            CacheKey = key,
+            RecoveryPointer = relativePath.Replace(Path.DirectorySeparatorChar, '/'),
             OriginalBytesPreserved = true,
         }.WithComputedDigest();
 
@@ -176,8 +198,8 @@ public sealed class RepairedCopyCacheV1
         var repairedMoved = false;
         try
         {
-            File.WriteAllBytes(tempRepairedPath, repairedBytes);
-            File.WriteAllText(tempReportPath, artifact.ToJson(), new UTF8Encoding(false));
+            WriteDurableBytes(tempRepairedPath, repairedBytes);
+            WriteDurableText(tempReportPath, artifact.ToJson());
             File.Move(tempRepairedPath, repairedPath);
             repairedMoved = true;
             File.Move(tempReportPath, reportPath);
@@ -221,7 +243,9 @@ public sealed class RepairedCopyCacheV1
                 !string.Equals(artifact.SourceLabel, request.SourceLabel, StringComparison.Ordinal) ||
                 !string.Equals(artifact.RuleId, request.RuleId, StringComparison.Ordinal) ||
                 !string.Equals(artifact.SourceAssemblySha256, sourceDigest, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(artifact.RepairedRelativePath, relativePath.Replace(Path.DirectorySeparatorChar, '/'), StringComparison.Ordinal))
+                !string.Equals(artifact.RepairedRelativePath, relativePath.Replace(Path.DirectorySeparatorChar, '/'), StringComparison.Ordinal) ||
+                !string.Equals(artifact.CacheKey, Path.GetFileName(Path.GetDirectoryName(repairedPath)!), StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(artifact.RecoveryPointer, artifact.RepairedRelativePath, StringComparison.Ordinal))
                 return Failure(new RepairedCopyCacheErrorV1("CACHE-013", "Cache entry does not match the request."));
             if (!string.Equals(artifact.RepairedAssemblySha256, Sha256(File.ReadAllBytes(repairedPath)), StringComparison.OrdinalIgnoreCase))
                 return Failure(new RepairedCopyCacheErrorV1("CACHE-014", "Cached repaired bytes do not match the report."));
@@ -257,6 +281,19 @@ public sealed class RepairedCopyCacheV1
         try { if (File.Exists(path)) File.Delete(path); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+    private static void WriteDurableBytes(string path, byte[] bytes)
+    {
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            1024 * 1024, FileOptions.WriteThrough);
+        stream.Write(bytes, 0, bytes.Length);
+        stream.Flush(flushToDisk: true);
+    }
+
+    private static void WriteDurableText(string path, string text)
+    {
+        var bytes = new UTF8Encoding(false).GetBytes(text);
+        WriteDurableBytes(path, bytes);
     }
     private static string Sha256(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 }
