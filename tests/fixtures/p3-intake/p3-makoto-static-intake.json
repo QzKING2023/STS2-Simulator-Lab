@@ -1,0 +1,17 @@
+{
+  "schema": "p3-makoto-static-intake-fixture/v1",
+  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113",
+  "modId": "P3MakotoMod",
+  "modVersion": "1.0.5",
+  "targetGameVersion": "0.113.1",
+  "expectedOutcome": "UNSUPPORTED",
+  "expectedStableIssues": [
+    "P3-INTAKE-DEPENDENCY-UNSUPPORTED",
+    "P3-INTAKE-SOURCE-UNSUPPORTED"
+  ],
+  "expectedDependency": "STS2-RitsuLib",
+  "staticDiscoveryRequired": true,
+  "flowGate": false,
+  "contentGate": false,
+  "reason": "The frozen snapshot has no exact RitsuLib 0.113.1 compatibility variant, and the assembly informational version 1.0.0 is the Mod package version rather than explicit game source evidence. Static metadata discovery remains retained evidence and does not prove gameplay compatibility."
+}
