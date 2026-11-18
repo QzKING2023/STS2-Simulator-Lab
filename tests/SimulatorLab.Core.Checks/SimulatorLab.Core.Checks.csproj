@@ -8,5 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SimulatorLab.Core/SimulatorLab.Core.csproj" />
+    <Compile Remove="BaseLibStage5Runner/**/*.cs" />
+    <Compile Remove="MinionStage5Runner/**/*.cs" />
   </ItemGroup>
 </Project>
