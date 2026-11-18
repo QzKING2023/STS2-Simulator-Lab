@@ -32,7 +32,7 @@ The native stack reaches `Godot.NativeInterop.NativeFuncs.godotsharp_string_new_
 Machine-readable evidence is [`baselib-stage5-evidence.json`](../../.build/evidence/phase5a/baselib-stage5-evidence.json). The public evidence model is [`BaseLibStage5.cs`](../../src/SimulatorLab.Core/Mods/BaseLibStage5.cs), with retained-input checks in [`BaseLibStage5Checks.cs`](../../tests/SimulatorLab.Core.Checks/BaseLibStage5Checks.cs).
 
 ```powershell
-dotnet run --project tests/SimulatorLab.Core.Checks/BaseLibStage5Runner/BaseLibStage5Runner.csproj -c Release
+dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore -- --write-baselib-evidence
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore
 git diff --check
 ```

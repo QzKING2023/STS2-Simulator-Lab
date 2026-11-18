@@ -54,7 +54,7 @@ The gate remains `PARTIAL` until BaseLib observes a minimum action and cleanup, 
 ## Reproduction and verification
 
 ```powershell
-dotnet run --project tests/SimulatorLab.Core.Checks/BaseLibStage5Runner/BaseLibStage5Runner.csproj -c Release --no-restore
+dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore -- --write-baselib-evidence
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore
 git diff --check
 ```

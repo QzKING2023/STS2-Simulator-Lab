@@ -25,7 +25,7 @@ Worker failure来自当前 profile 没有 `STS2-RitsuLib` 的精确 `0.113.1` co
 
 ```powershell
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore
-dotnet run --project tests/SimulatorLab.EvidenceManifest.Checks/SimulatorLab.EvidenceManifest.Checks.csproj -c Release --no-restore
+dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore -- --validate-evidence-manifest
 dotnet build tools/mod-worker/ModWorker.csproj -c Release --no-restore
 pwsh -NoProfile -File tools/validation/TestModWorker.ps1
 pwsh -NoProfile -File tools/native-run/build-native-run.ps1 -GamePath .build/pinned-inputs/sts2-0.113.1 -HostSource .build/diag/downfall-native-run -CanonicalProfilePath docs/reports/phase0-canonical-input-profile-01131-current.json -DryRun

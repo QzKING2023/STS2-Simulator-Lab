@@ -51,7 +51,7 @@ These stops are evidence for later CV-2/CV-3 work and do not change the frozen p
 
 ```powershell
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore
-dotnet run --project tests/SimulatorLab.EvidenceManifest.Checks/SimulatorLab.EvidenceManifest.Checks.csproj -c Release --no-restore
+dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore -- --validate-evidence-manifest
 git diff --check
 pwsh -NoProfile -File tools/maintenance/test-evidence-retention.ps1
 ```
