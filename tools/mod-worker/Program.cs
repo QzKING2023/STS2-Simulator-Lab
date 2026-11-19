@@ -30,6 +30,7 @@ string? rawInput = null;
 ModWorkerInput input = new();
 string? inputDigest = null;
 CanonicalInputProfileV1? profile = null;
+ModRuntimeCompatibilityEvidenceV1? runtimeEvidence = null;
 ModCatalog? catalog = null;
 DependencyResolution? resolution = null;
 ModWorkerDiscoverySummary? discovery = null;
@@ -67,6 +68,7 @@ try
     if (!string.IsNullOrWhiteSpace(options.ReplayPath)) input = input with { ReplayPath = options.ReplayPath };
     if (!string.IsNullOrWhiteSpace(options.BuildManifestPath)) input = input with { BuildManifestPath = options.BuildManifestPath };
     if (!string.IsNullOrWhiteSpace(options.CanonicalProfilePath)) input = input with { CanonicalProfilePath = options.CanonicalProfilePath };
+    if (!string.IsNullOrWhiteSpace(options.RuntimeCompatibilityEvidencePath)) input = input with { RuntimeCompatibilityEvidencePath = options.RuntimeCompatibilityEvidencePath };
     logs.Add($"input digest={inputDigest}");
 
     profile = LoadCanonicalProfile(input, errors);
@@ -75,12 +77,18 @@ try
         logs.Add($"profile id={profile.ProfileId} digest={profile.ProfileDigest} target={profile.TargetGameVersion}");
         ValidateProfileProducerOverrides(input, profile, errors);
     }
+    runtimeEvidence = LoadRuntimeCompatibilityEvidence(input, profile, errors);
 
     var snapshot = RequireSnapshot(input, profile, errors);
     if (snapshot is not null)
     {
         var targetVersion = profile?.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion;
-        catalog = ModCatalogParser.Parse(snapshot.Directory, snapshot.Manifest, targetVersion);
+        catalog = profile is null
+            ? ModCatalogParser.Parse(snapshot.Directory, snapshot.Manifest, targetVersion)
+            : ModCatalogParser.Parse(snapshot.Directory, snapshot.Manifest, profile);
+        if (runtimeEvidence is not null && profile is not null)
+            errors.AddRange(runtimeEvidence.ValidateAgainstCatalog(catalog, profile)
+                .Select(error => new ModWorkerError(ModWorkerErrorCode.InvalidFormat, input.RuntimeCompatibilityEvidencePath ?? "<runtime-evidence>", error)));
         foreach (var error in catalog.Errors)
             errors.Add(new(ModWorkerErrorCode.InvalidFormat, error.Path, $"catalog:{error.Code}:{error.Message}"));
 
@@ -89,7 +97,7 @@ try
         if (profile is not null && !string.Equals(catalog.SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
             errors.Add(new(ModWorkerErrorCode.InvalidFormat, snapshot.Manifest, "snapshot manifest digest does not match canonical profile"));
 
-        preflight = LoadPreflight(input, profile, catalog, errors);
+        preflight = LoadPreflight(input, profile, catalog, runtimeEvidence, errors);
 
         if (string.IsNullOrWhiteSpace(input.ModId))
             errors.Add(new(ModWorkerErrorCode.DependencyMissing, "<modId>", "modId is required"));
@@ -97,7 +105,9 @@ try
         {
             resolution = profile is null
                 ? DependencyResolver.Resolve(catalog, [input.ModId])
-                : DependencyResolver.Resolve(catalog, [input.ModId], profile);
+                : runtimeEvidence is null
+                    ? DependencyResolver.Resolve(catalog, [input.ModId], profile)
+                    : DependencyResolver.Resolve(catalog, [input.ModId], profile, runtimeEvidence);
             foreach (var diagnostic in resolution.Diagnostics)
                 errors.Add(new(MapDiagnostic(diagnostic.Code), diagnostic.ModId, diagnostic.Message));
             foreach (var cycle in resolution.Cycles)
@@ -131,7 +141,7 @@ try
             BlockedWriteAttempts = blockedWrites,
             AssemblyLoadContextUnloaded = discovery is null || isolation.AssemblyLoadContextUnloaded
         };
-        WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation, errors, inputDigest!, replaySha, build, logs);
+        WriteOutputs(output, runId, started, input, options.Input ?? "", profile, runtimeEvidence, catalog, resolution, preflight, discovery, isolation, errors, inputDigest!, replaySha, build, logs);
         var exit = errors.Count == 0 ? 0 : (errors.Any(e => e.Code is ModWorkerErrorCode.AccessBlocked or ModWorkerErrorCode.WriteBlocked or ModWorkerErrorCode.EnvironmentBlocked) ? 2 : 1);
         return exit;
     }
@@ -139,7 +149,7 @@ try
     ValidateAccessAttempts(input, [], input.SnapshotDirectory ?? "", errors, ref blockedAccess);
     ValidateWriteAttempts(input, errors, ref blockedWrites);
     isolation = isolation with { BlockedAccessAttempts = blockedAccess, BlockedWriteAttempts = blockedWrites };
-    WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation, errors, inputDigest ?? Digest(rawInput ?? ""), null, null, logs);
+    WriteOutputs(output, runId, started, input, options.Input ?? "", profile, runtimeEvidence, catalog, resolution, preflight, discovery, isolation, errors, inputDigest ?? Digest(rawInput ?? ""), null, null, logs);
     return errors.Any(e => e.Code == ModWorkerErrorCode.EnvironmentBlocked) ? 2 : 1;
 }
 catch (WorkerFailure ex)
@@ -150,7 +160,7 @@ catch (WorkerFailure ex)
         try
         {
             Directory.CreateDirectory(output);
-            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation with
+            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, runtimeEvidence, catalog, resolution, preflight, discovery, isolation with
             {
                 BlockedAccessAttempts = blockedAccess,
                 BlockedWriteAttempts = blockedWrites
@@ -169,7 +179,7 @@ catch (Exception ex)
         try
         {
             Directory.CreateDirectory(output);
-            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, catalog, resolution, preflight, discovery, isolation with
+            WriteOutputs(output, runId, started, input, options.Input ?? "", profile, runtimeEvidence, catalog, resolution, preflight, discovery, isolation with
             {
                 BlockedAccessAttempts = blockedAccess,
                 BlockedWriteAttempts = blockedWrites
@@ -240,7 +250,40 @@ static void ValidateProfileProducerOverrides(ModWorkerInput input, CanonicalInpu
         errors.Add(new(ModWorkerErrorCode.InvalidFormat, "<collectorIdentity>", "collector identity does not match canonical profile producer"));
 }
 
-static ModCompatibilityPreflightV1? LoadPreflight(ModWorkerInput input, CanonicalInputProfileV1? profile, ModCatalog catalog, List<ModWorkerError> errors)
+static ModRuntimeCompatibilityEvidenceV1? LoadRuntimeCompatibilityEvidence(
+    ModWorkerInput input, CanonicalInputProfileV1? profile, List<ModWorkerError> errors)
+{
+    if (string.IsNullOrWhiteSpace(input.RuntimeCompatibilityEvidencePath)) return null;
+    if (profile is null)
+    {
+        errors.Add(new(ModWorkerErrorCode.InvalidFormat, input.RuntimeCompatibilityEvidencePath, "runtime compatibility evidence requires a canonical profile"));
+        return null;
+    }
+    var path = Path.GetFullPath(input.RuntimeCompatibilityEvidencePath);
+    if (IsProtectedPath(path))
+    {
+        errors.Add(new(ModWorkerErrorCode.PathEscape, input.RuntimeCompatibilityEvidencePath, "runtime compatibility evidence must come from the repository evidence root"));
+        return null;
+    }
+    try
+    {
+        var evidence = ModRuntimeCompatibilityEvidenceV1.Load(path);
+        errors.AddRange(evidence.Validate(profile).Select(error => new ModWorkerError(ModWorkerErrorCode.InvalidFormat, path, error)));
+        return evidence;
+    }
+    catch (JsonException ex)
+    {
+        errors.Add(new(ModWorkerErrorCode.InvalidFormat, path, $"runtime compatibility evidence: {ex.Message}"));
+        return null;
+    }
+    catch (IOException ex)
+    {
+        errors.Add(new(ModWorkerErrorCode.MissingFile, path, $"runtime compatibility evidence: {ex.Message}"));
+        return null;
+    }
+}
+
+static ModCompatibilityPreflightV1? LoadPreflight(ModWorkerInput input, CanonicalInputProfileV1? profile, ModCatalog catalog, ModRuntimeCompatibilityEvidenceV1? runtimeEvidence, List<ModWorkerError> errors)
 {
     if (string.IsNullOrWhiteSpace(input.PreflightReportPath))
     {
@@ -267,6 +310,8 @@ static ModCompatibilityPreflightV1? LoadPreflight(ModWorkerInput input, Canonica
     try
     {
         var report = JsonSerializer.Deserialize<ModCompatibilityPreflightV1>(File.ReadAllText(reportPath), ModWorkerJson.Options);
+        if (report is not null && runtimeEvidence is not null)
+            report = report.PromoteRuntimeEvidence(runtimeEvidence, profile) ?? report;
         var classification = ModCompatibilityClassifierV1.Classify(report, profile);
         if (report is null || !classification.CanContinue)
         {
@@ -606,7 +651,7 @@ static void ValidateFile(ApprovedFile entry, string path, List<ModWorkerError> e
     if (!string.Equals(hash, entry.ExpectedSha256 ?? entry.File.Sha256, StringComparison.OrdinalIgnoreCase)) errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, "approved file SHA-256 mismatch"));
 }
 
-static void WriteOutputs(string output, string runId, DateTimeOffset started, ModWorkerInput input, string inputPath, CanonicalInputProfileV1? profile, ModCatalog? catalog, DependencyResolution? resolution, ModCompatibilityPreflightV1? preflight, ModWorkerDiscoverySummary? discovery, ModWorkerIsolationEvidence isolation, IReadOnlyList<ModWorkerError> errors, string inputDigest, string? replaySha, BuildEvidence? build, List<string> logs)
+static void WriteOutputs(string output, string runId, DateTimeOffset started, ModWorkerInput input, string inputPath, CanonicalInputProfileV1? profile, ModRuntimeCompatibilityEvidenceV1? runtimeEvidence, ModCatalog? catalog, DependencyResolution? resolution, ModCompatibilityPreflightV1? preflight, ModWorkerDiscoverySummary? discovery, ModWorkerIsolationEvidence isolation, IReadOnlyList<ModWorkerError> errors, string inputDigest, string? replaySha, BuildEvidence? build, List<string> logs)
 {
     var finished = DateTimeOffset.UtcNow;
     var status = errors.Count == 0 ? "succeeded" : errors.Any(e => e.Code is ModWorkerErrorCode.AccessBlocked or ModWorkerErrorCode.WriteBlocked or ModWorkerErrorCode.EnvironmentBlocked) ? "blocked" : "failed";
@@ -656,7 +701,7 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         input.ModId ?? "<missing>",
         resolution.DependencyClosure.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
         resolution.LoadOrder.ToArray(),
-        resolution.SelectedVariants.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.RelativeDirectory, StringComparer.Ordinal).Select(x => $"{x.ModId}:{x.TargetGameVersion}:{x.RelativeDirectory}").ToArray(),
+        resolution.SelectedVariants.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.RelativeDirectory, StringComparer.Ordinal).Select(x => $"{x.ModId}:{x.TargetGameVersion}:{x.RelativeDirectory}:{x.SelectionMode}:{x.SourceVariantTargetGameVersion}:{x.EvidenceId}").ToArray(),
         Digest(JsonSerializer.Serialize(new { resolution.DependencyClosure, resolution.LoadOrder, resolution.SelectedVariants }, ModWorkerJson.Options)));
     var collectorLineage = profile is null ? null : new ModWorkerCollectorLineageV1(
         ModWorkerCollectorLineageV1.SchemaName,
@@ -690,7 +735,9 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         FailureEvidence = failureEvidence,
         PreflightLineage = preflightLineage,
         ResolutionLineage = resolutionLineage,
-        CollectorLineage = collectorLineage
+        CollectorLineage = collectorLineage,
+        RuntimeCompatibilityEvidencePath = input.RuntimeCompatibilityEvidencePath,
+        RuntimeCompatibilityEvidenceId = runtimeEvidence?.ObservationId
     };
     if (!string.IsNullOrWhiteSpace(input.BuildManifestPath) && File.Exists(input.BuildManifestPath))
         File.Copy(input.BuildManifestPath, Path.Combine(output, "build-manifest.json"), overwrite: false);
@@ -709,6 +756,8 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         workerIdentity = profile?.Producers.Worker ?? input.WorkerIdentity ?? WorkerSchema,
         adapterIdentity = profile?.Producers.Adapter ?? input.AdapterIdentity ?? "native-run/v1",
         collectorIdentity = profile?.Producers.Collector ?? input.CollectorIdentity ?? "mod-worker-discovery/v1",
+        runtimeCompatibilityEvidencePath = input.RuntimeCompatibilityEvidencePath,
+        runtimeCompatibilityEvidenceId = runtimeEvidence?.ObservationId,
         profileLineage = lineage,
         modId = input.ModId,
         targetGameVersion = profile?.TargetGameVersion ?? input.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion,
@@ -881,7 +930,7 @@ static class CommandLine
 {
     public static Options Parse(string[] args)
     {
-        string? input = null, output = null, seed = null, replay = null, build = null, profile = null;
+        string? input = null, output = null, seed = null, replay = null, build = null, profile = null, runtimeEvidence = null;
         var help = false;
         for (var i = 0; i < args.Length; i++)
         {
@@ -894,11 +943,12 @@ static class CommandLine
                 case "--replay": replay = Next(args, ref i); break;
                 case "--build-manifest": build = Next(args, ref i); break;
                 case "--profile": profile = Next(args, ref i); break;
+                case "--runtime-evidence": runtimeEvidence = Next(args, ref i); break;
                 default: throw new WorkerFailure(ModWorkerErrorCode.InvalidFormat, "<command-line>", $"unknown argument '{args[i]}'");
             }
         }
-        return new(input, output, seed, replay, build, profile, help);
+        return new(input, output, seed, replay, build, profile, runtimeEvidence, help);
     }
     private static string Next(string[] args, ref int index) => index + 1 < args.Length ? args[++index] : throw new WorkerFailure(ModWorkerErrorCode.InvalidFormat, "<command-line>", $"missing value for '{args[index]}'");
 }
-sealed record Options(string? Input, string? Output, string? Seed, string? ReplayPath, string? BuildManifestPath, string? CanonicalProfilePath, bool Help);
+sealed record Options(string? Input, string? Output, string? Seed, string? ReplayPath, string? BuildManifestPath, string? CanonicalProfilePath, string? RuntimeCompatibilityEvidencePath, bool Help);

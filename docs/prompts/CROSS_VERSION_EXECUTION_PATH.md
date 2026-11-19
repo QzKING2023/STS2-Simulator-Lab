@@ -97,7 +97,7 @@ S4A 先完成 P3 的静态 intake；S5A–S5D 先闭合最小 foundation，之�
 ```text
 执行 S3A / CV-3：实现原始 bytes 只读、repaired copy、source/repaired digest、原子写入和 cache provenance；派发 implementation（gpt-6.2-sol/high）、verification（gpt-6.2-sol/medium）。创建 S3A 提交。
 
-执行 S3B / CV-3：让 catalog/resolver 按显式 profile 选择精确依赖闭包和 variant；当前缺少精确 RitsuLib 0.113.1 时稳定 Unsupported，不能改名 0.113.0。派发 assembly（gpt-6.2-astra/high）、catalog audit（gpt-6-luna/medium）。创建 S3B 提交。
+执行 S3B / CV-3：让 catalog/resolver 按显式 profile 选择精确依赖闭包和 variant；没有精确目录时先检查 profile-bound runtime compatibility evidence。实际游戏证据可以选择已记录的 family variant，但必须保留原目录、文件摘要、selection mode 和 evidence ID，不能改名 0.113.0。派发 assembly（gpt-6.2-astra/high）、catalog audit（gpt-6-luna/medium）。创建 S3B 提交。
 
 执行 S3C / CV-3：把 preflight/resolution/profile 接入 worker、native launcher、run manifest 和 collector lineage；派发 native（gpt-6.2-astra/high）、worker implementation（gpt-6.2-sol/high）、verification（gpt-6.2-sol/medium）。创建 S3C 提交；评论并关闭 #46。
 ```
@@ -113,7 +113,7 @@ S4A 先完成 P3 的静态 intake；S5A–S5D 先闭合最小 foundation，之�
 ```text
 执行 S5A / CV-5：只验证 BaseLib/CompatibilityHelper 的 registration、initialization、最小动作、cleanup 和 failure；native（gpt-6.2-astra/high）+ evidence（gpt-6.2-sol/medium）；创建提交。
 
-执行 S5B / CV-5：只验证 RitsuLib exact variant、hook、registration、persistence、cleanup；无精确 0.113.1 证据只能保留 gap/Unsupported；assembly（gpt-6.2-astra/high）+ verification（gpt-6.2-sol/medium）；创建提交。
+执行 S5B / CV-5：只验证 RitsuLib variant、hook、registration、persistence、cleanup；无精确目录且无实际运行证据时保留 gap/Unsupported，有 profile-bound runtime evidence 时按 ADR-0010 继续并保留原变体 lineage；assembly（gpt-6.2-astra/high）+ verification（gpt-6.2-sol/medium）；创建 S5B 提交。
 
 执行 S5C / CV-5：只验证 MinionLib 的 minion/component/cross-room 生命周期和隔离；native（gpt-6.2-astra/high）+ dependency audit（gpt-6.2-sol/high）；创建提交。
 

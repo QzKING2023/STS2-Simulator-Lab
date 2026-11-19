@@ -16,6 +16,8 @@
 
 `0.113.x` 是运行时兼容家族。`0.113.0` 和 `0.113.1` 可以共用一套 API、元数据、加载路径和运行器适配规则，但每个补丁拥有独立的 data profile，用于记录卡牌、数值和其他内容差异。运行时家族兼容不自动推出数值正确性；目标补丁的数据正确性单独验收。
 
+目录名只描述包作者提供的变体标签。缺少精确 `0.113.1` 目录不再单独阻挡工作。若实际游戏进程已经在同一 canonical profile 下加载并完成运行，profile-bound runtime compatibility evidence 可以选择已记录的 `0.113.0` family variant。解析结果必须保留原目录和文件摘要，并标记 `runtime-evidence`，不能伪装成精确目录。
+
 当前 canonical target 是 `0.113.1`。`0.113.0` 的 profile 和历史证据可以作为对照，但不得把它们重命名为 `0.113.1`。
 
 ### 适配器边界
@@ -60,7 +62,7 @@ v1 只允许声明式的 API、元数据、加载路径、Harmony 目标和资�
 - 当前 `0.113.1` profile、游戏输入锁、Workshop 快照和静态输入审计已经存在。
 - 当前快照含 17 个逻辑 Mod、6 条声明依赖边，缺失依赖为 0；P3MakotoMod 是当前角色入口。
 - 当前快照按 `affects_gameplay` 和依赖角色分类的 role-bearing 分母只有 `P3MakotoMod`；MinionLib 是 foundation dependency，CVC 是适配器/functional 输入。旧 M2 的 Watcher/Aemeath/Kaguya 等阵容属于历史快照或未来新 snapshot 准入，不能直接迁移进当前分母。
-- RitsuLib 当前没有精确 `compat/0.113.1` 目录；现有 `compat/0.113.0` 不能改名冒充精确变体。
+- RitsuLib 当前没有精确 `compat/0.113.1` 目录；现有 `compat/0.113.0` 不能改名冒充精确变体，但已经有实际运行证据时可按 ADR-0010 作为 runtime-evidence 选择。
 - BaseLib、MinionLib 的 worker 发现/隔离子 seam 有证据，但 foundation 整体仍为 `PARTIAL`；RitsuLib 精确变体选择和 Native 组合仍有明确的失败分类。
 - CVC 只作为黑盒行为参考；现有 ADR-0008 的 clean-room 和许可边界继续有效。
 - 当前工作区有大量未提交修改和新文件。它们必须先分类，再与本路线合并或归档；不能按“未跟踪”一律删除。
@@ -85,7 +87,7 @@ preflight 读取原始输入的只读副本，决定规则计划、能力和停�
 
 ### 5. Runner routing
 
-运行器消费 profile 和 preflight 结果，不再携带散落的 `0.111.0` / `0.113.1` 常量。历史 `0.111.0` 入口保留为只读复现路径；新的运行证据只能从显式 profile 进入。
+运行器消费 profile、preflight 和 runtime compatibility evidence，不再携带散落的 `0.111.0` / `0.113.1` 常量。历史 `0.111.0` 入口保留为只读复现路径；新的运行证据只能从显式 profile 进入。
 
 ### 6. Evidence lineage
 

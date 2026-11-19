@@ -1,5 +1,7 @@
 # Phase 5B: RitsuLib foundation on the `0.113.1` profile
 
+> This exact-directory stop predates the profile-bound runtime compatibility evidence in [`mod-runtime-compatibility-01131.md`](mod-runtime-compatibility-01131.md). Keep it for lineage, but do not use it as a current blocker when the evidence file validates.
+
 ## Classification
 
 **UNSUPPORTED for the exact current variant**. The canonical `0.113.1` snapshot contains RitsuLib `0.6.14` with `compat/0.107.1`, `compat/0.111.0`, and `compat/0.113.0`. It has no `compat/0.113.1` directory. The foundation seam therefore stops before claiming hook invocation, registration, persistence, or native cleanup for the current profile.
@@ -60,3 +62,6 @@ git diff --check
 ```
 
 The exact-variant stop is reproducible from the frozen manifest and the three observed compatibility directories. Follow-up scope is to capture and verify a profile-bound `compat/0.113.1` package, then rerun hook, registration, persistence, and cleanup probes in a fresh process.
+# Historical exact-directory stop
+
+> The `SNAPSHOT-VARIANT-UNSUPPORTED` result below predates the profile-bound runtime compatibility evidence in [`mod-runtime-compatibility-01131.md`](mod-runtime-compatibility-01131.md). Keep the result for lineage, but do not use it as a current blocker when the evidence file validates.

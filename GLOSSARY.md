@@ -170,6 +170,12 @@ The named evidence producer bound into canonical input. Static evidence uses `Si
 **Exact compatibility variant**:
 The version-specific directory selected for the target game, such as RitsuLib `compat/0.111.0` or YukiMakoto `lib/0.111.0`. The runner must fail closed when the exact directory is absent; it may not silently fall back to another game version.
 
+**Runtime compatibility evidence**:
+A profile-bound observation from the actual game process that records a Mod load, the selected package bytes, the target runtime family, and the observed run boundary. It can authorize an existing family variant whose directory label does not equal the target patch. It never renames the directory, changes its bytes, or satisfies the content gate by itself.
+
+**Runtime-evidence selection**:
+An explicit dependency-resolution result selected from validated runtime compatibility evidence. It is distinct from `exact-directory` selection and retains the original variant label and evidence ID.
+
 **Irreversible M2 boundary**:
 The fixed snapshot, manifest, DLL/PCK/resource bytes, target game version, dependency closure, registration identities, and accepted evidence are append-only inputs. They are never rewritten, replaced, re-packed, patched, or silently reclassified to make a gate pass.
 

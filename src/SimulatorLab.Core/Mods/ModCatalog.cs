@@ -237,7 +237,9 @@ public static class ModCatalogParser
     /// Returns only variants whose target identity is exactly the requested
     /// profile target.  Callers must not use a nearest or family-level
     /// fallback: an empty result is an explicit unsupported-version stop and
-    /// multiple rows are an invalid catalog input.
+    /// multiple rows are an invalid catalog input. The evidence-aware
+    /// dependency resolver is the only path that may select a non-exact
+    /// family variant, and it requires a validated runtime observation.
     /// </summary>
     public static IReadOnlyList<ModCompatibilityVariant> SelectExactVariants(
         ModManifest manifest, CanonicalInputProfileV1 profile)

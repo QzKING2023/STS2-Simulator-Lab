@@ -11,3 +11,4 @@ Decisions governing the M2 Mod compatibility boundary:
 - [ADR-0007: Store re-adaptation profiles as versioned metadata with explicit evidence lineage](./0007-versioned-profile-and-evidence-lineage.md)
 - [ADR-0008: Treat CVC as a black-box reference and keep compatibility preflight profile-bound](./0008-cvc-black-box-and-clean-room-preflight.md)
 - [ADR-0009: Treat `0.113.x` as a runtime family with separate data profiles](./0009-0113-runtime-family-and-data-profiles.md)
+- [ADR-0010: Runtime evidence outranks a missing patch directory](./0010-runtime-evidence-overrides-directory-label.md)

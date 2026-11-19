@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SimulatorLab.Core;
 using SimulatorLab.Core.Checks;
 using SimulatorLab.Core.Mods;
@@ -334,11 +335,25 @@ Check("S1 profile carries family/data/adapter lineage", s1Profile.Validate().Cou
 var currentSnapshotRoot = Path.Combine("local-mods", activeProfile.SnapshotId);
 var currentSnapshotManifest = currentSnapshotRoot + ".manifest.json";
 var currentCatalog = ModCatalogParser.Parse(currentSnapshotRoot, currentSnapshotManifest, activeProfile);
+var runtimeEvidence = ModRuntimeCompatibilityEvidenceV1.Load(Path.Combine("docs", "reports", "mod-runtime-compatibility-01131.json"));
+Check("runtime compatibility evidence covers the active catalog", runtimeEvidence.ValidateAgainstCatalog(currentCatalog, activeProfile).Count == 0 && runtimeEvidence.Observations.Count == activeProfile.DependencyClosure.Count);
 Check("current 0.113.1 profile validates", activeProfile.Validate().Count == 0 && currentCatalog.Errors.Count == 0 && currentCatalog.Manifests.Any(m => m.ModId == "P3MakotoMod"));
 Check("current catalog digest lineage is profile-bound", currentCatalog.ProfileId == activeProfile.ProfileId && currentCatalog.ProfileDigest == activeProfile.ProfileDigest && currentCatalog.Validate(activeProfile).Count == 0);
 var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), activeProfile);
 Check("current profile closure includes P3MakotoMod without missing dependencies", currentFoundationResolution.DependencyClosure.Contains("P3MakotoMod") && currentFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
 Check("current profile keeps exact variant gaps explicit", currentFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && currentFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
+var observedFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), activeProfile, runtimeEvidence);
+Check("runtime evidence removes false exact-variant blockers", observedFoundationResolution.IsSuccess && observedFoundationResolution.Diagnostics.Count == 0 &&
+    observedFoundationResolution.SelectedVariants.Where(x => x.SelectionMode == "runtime-evidence").Select(x => x.ModId).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(new[] { "RandomForeseer", "STS2-RitsuLib" }));
+Check("runtime evidence preserves source variant identity", observedFoundationResolution.SelectedVariants.Any(x => x.ModId == "STS2-RitsuLib" && x.TargetGameVersion == "0.113.1" && x.SourceVariantTargetGameVersion == "0.113.0" && x.RelativeDirectory == "compat/0.113.0"));
+var loadOnlyEvidence = runtimeEvidence with
+{
+    Observations = runtimeEvidence.Observations.Select(x => x.ModId == "STS2-RitsuLib"
+        ? x with { Status = ModRuntimeCompatibilityObservation.LoadObserved, ParticipatedInCompletedRun = false }
+        : x).ToArray()
+};
+var loadOnlyResolution = DependencyResolver.Resolve(currentCatalog, ["P3MakotoMod"], activeProfile, loadOnlyEvidence);
+Check("load-only evidence cannot authorize a family fallback", loadOnlyResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
 var profileClosureResolution = DependencyResolver.Resolve(currentCatalog, activeProfile);
 Check("profile closure resolver rejects unsupported exact variants without fallback", profileClosureResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && profileClosureResolution.SelectedVariants.All(v => v.TargetGameVersion == activeProfile.TargetGameVersion));
 var p3StaticIntake = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, activeProfile);
@@ -352,6 +367,11 @@ Check("P3 static intake discovers deterministic PCK resource paths", p3StaticInt
 Check("P3 static intake preserves fixture unsupported stops", p3StaticIntake.Outcome.ToString() == p3Fixture.GetProperty("expectedOutcome").GetString() && p3StaticIntake.Issues.Select(x => x.StableCode).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(p3ExpectedIssues.OrderBy(x => x, StringComparer.Ordinal)) && !p3StaticIntake.SourceVersionEvidence.IsKnown);
 Check("P3 static intake honors all fixture boundary fields", p3StaticIntake.DependencyClosure.Contains(p3Fixture.GetProperty("expectedDependency").GetString()!, StringComparer.Ordinal) && p3Fixture.GetProperty("staticDiscoveryRequired").GetBoolean() && !p3StaticIntake.SatisfiesFlowGate && !p3StaticIntake.SatisfiesContentGate && !p3Fixture.GetProperty("flowGate").GetBoolean() && !p3Fixture.GetProperty("contentGate").GetBoolean() && p3StaticIntake.ContentUnits.All(x => x.LifecycleStatus == "Unrun"));
 Check("P3 static intake validates and repeats deterministically", p3StaticIntake.Validate(activeProfile).Count == 0 && p3StaticIntake.ReportDigest == p3StaticIntakeRepeat.ReportDigest && p3StaticIntake.ContentUnits.Count == p3StaticIntakeRepeat.ContentUnits.Count);
+var observedP3StaticIntake = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, activeProfile, runtimeEvidence);
+Check("P3 runtime evidence clears source and variant preflight stops", observedP3StaticIntake.Issues.All(x => x.StableCode != "P3-INTAKE-SOURCE-UNSUPPORTED" && x.StableCode != "P3-INTAKE-DEPENDENCY-UNSUPPORTED"));
+var p3Preflight = JsonSerializer.Deserialize<ModCompatibilityPreflightV1>(File.ReadAllText(Path.Combine(".build", "evidence", "phase6a", "p3-preflight-s1.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } })!;
+var promotedP3Preflight = p3Preflight.PromoteRuntimeEvidence(runtimeEvidence, activeProfile);
+Check("runtime evidence promotes only the explicit P3 directory/source stops", promotedP3Preflight is not null && promotedP3Preflight.Outcome == ModCompatibilityOutcomeV1.Ready && ModCompatibilityClassifierV1.CanContinue(promotedP3Preflight, activeProfile));
 Check("assembly profile target pins canonical 0.113.1 build", AssemblyProfileTargetV1.Validate(activeProfile).Count == 0);
 var assemblyRules = ModCompatibilityRuleSetV1.FromJson(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json"))).WithComputedDigest();
 Check("assembly rule set validates source/target pair deterministically", assemblyRules.Validate(activeProfile).Count == 0 && assemblyRules.Rules.Count == 2 && assemblyRules.RuleSetDigest == assemblyRules.Normalize().WithComputedDigest().RuleSetDigest);

@@ -30,6 +30,7 @@ public sealed record ModWorkerInput(
     string? WorkerIdentity = null,
     string? AdapterIdentity = null,
     string? CollectorIdentity = null,
+    string? RuntimeCompatibilityEvidencePath = null,
     string? WriteRoot = null,
     string? PreflightReportPath = null,
     string? RepairedCopyReportPath = null,
@@ -234,6 +235,8 @@ public sealed record ModWorkerRunManifest(
     public ModWorkerPreflightLineageV1? PreflightLineage { get; init; }
     public ModWorkerResolutionLineageV1? ResolutionLineage { get; init; }
     public ModWorkerCollectorLineageV1? CollectorLineage { get; init; }
+    public string? RuntimeCompatibilityEvidencePath { get; init; }
+    public string? RuntimeCompatibilityEvidenceId { get; init; }
 }
 
 public static class ModWorkerJson

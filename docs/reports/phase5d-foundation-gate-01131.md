@@ -1,5 +1,7 @@
 # S5D / CV-5 foundation gate rollup
 
+> The exact-directory classification below predates the profile-bound runtime compatibility evidence in [`mod-runtime-compatibility-01131.md`](mod-runtime-compatibility-01131.md). Retain this rollup as historical lineage. Current resolver and worker decisions use ADR-0010 when the evidence file validates.
+
 ## Classification
 
 **PARTIAL** with stable code `FOUNDATION-GATE-PARTIAL`. The current `0.113.1` foundation denominator has three required capability groups. BaseLib reaches registration and initializer entry, then ends in `RUNTIME_FAILURE/RUN-E-PROCESS` before the minimum action and cleanup. RitsuLib stops as `UNSUPPORTED/SNAPSHOT-VARIANT-UNSUPPORTED` because the exact `compat/0.113.1` directory is absent. MinionLib has profile-bound worker discovery and isolation, while the native lifecycle remains `PARTIAL/MINION-S5C-LIFECYCLE-INCOMPLETE`.

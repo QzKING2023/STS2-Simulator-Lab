@@ -127,7 +127,8 @@ public static class P3MakotoStaticIntake
         ModCatalog catalog,
         DependencyResolution resolution,
         CanonicalInputProfileV1 profile,
-        string snapshotDirectory)
+        string snapshotDirectory,
+        ModRuntimeCompatibilityEvidenceV1? runtimeEvidence = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(resolution);
@@ -159,7 +160,8 @@ public static class P3MakotoStaticIntake
         // version (P3 reports 1.0.0), not the game build. Only a 0.x
         // game-like value is accepted as source-version evidence here.
         var sourceEvidence = NormalizeSourceEvidence(manifest.SourceVersionEvidence);
-        if (!sourceEvidence.IsKnown)
+        var runtimeObserved = runtimeEvidence?.TryGet(P3MakotoStaticIntakeV1.ModIdValue, profile, out _) == true;
+        if (!sourceEvidence.IsKnown && !runtimeObserved)
             issues.Add(new("P3-INTAKE-SOURCE-UNSUPPORTED", manifest.ManifestRelativePath,
                 "P3 source game version is not explicitly evidenced by manifest, compat-target, or assembly metadata; min_game_version is only a lower bound.", P3MakotoIntakeOutcomeV1.UNSUPPORTED));
 
@@ -218,11 +220,14 @@ public static class P3MakotoStaticIntake
     }
 
     public static P3MakotoStaticIntakeV1 Build(
-        string snapshotDirectory, string snapshotManifestPath, CanonicalInputProfileV1 profile)
+        string snapshotDirectory, string snapshotManifestPath, CanonicalInputProfileV1 profile,
+        ModRuntimeCompatibilityEvidenceV1? runtimeEvidence = null)
     {
         var catalog = ModCatalogParser.Parse(snapshotDirectory, snapshotManifestPath, profile);
-        var resolution = DependencyResolver.Resolve(catalog, [P3MakotoStaticIntakeV1.ModIdValue], profile);
-        return Build(catalog, resolution, profile, snapshotDirectory);
+        var resolution = runtimeEvidence is null
+            ? DependencyResolver.Resolve(catalog, [P3MakotoStaticIntakeV1.ModIdValue], profile)
+            : DependencyResolver.Resolve(catalog, [P3MakotoStaticIntakeV1.ModIdValue], profile, runtimeEvidence);
+        return Build(catalog, resolution, profile, snapshotDirectory, runtimeEvidence);
     }
 
     private static P3MakotoStaticIntakeV1 Empty(CanonicalInputProfileV1 profile, P3MakotoIntakeOutcomeV1 outcome, P3MakotoIntakeIssueV1 issue)

@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$InputFile,
     [Parameter(Mandatory)][string]$BuildManifest,
     [string]$CanonicalProfilePath = '',
+    [string]$RuntimeCompatibilityEvidencePath = '',
     [string]$Seed = 'LAB_V0111_MOD_WORKER_01',
     [string]$ReplayPath = '',
     [ValidateRange(1,480)][int]$ProcessTimeoutSeconds = 120
@@ -54,6 +55,7 @@ $psi.RedirectStandardError = $true
 $arguments = [Collections.Generic.List[string]]::new()
 foreach ($argument in @($workerDll, '--input', $inputPath, '--output', $runRoot, '--build-manifest', $buildPath, '--seed', $Seed)) { [void]$arguments.Add([string]$argument) }
 if ($profilePath) { [void]$arguments.Add('--profile'); [void]$arguments.Add($profilePath) }
+if ($RuntimeCompatibilityEvidencePath) { [void]$arguments.Add('--runtime-evidence'); [void]$arguments.Add([IO.Path]::GetFullPath($RuntimeCompatibilityEvidencePath)) }
 if ($ReplayPath) { [void]$arguments.Add('--replay'); [void]$arguments.Add([IO.Path]::GetFullPath($ReplayPath)) }
 $psi.Arguments = (($arguments | ForEach-Object { '"' + ([string]$_).Replace('"', '\"') + '"' }) -join ' ')
 

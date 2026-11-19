@@ -1,5 +1,7 @@
 # S6A / P3Makoto native bootstrap on the `0.113.1` profile
 
+> Superseded for directory-blocking decisions by [`mod-runtime-compatibility-01131.md`](mod-runtime-compatibility-01131.md) and ADR-0010. This report remains retained historical evidence for the earlier run that had no runtime compatibility attestation.
+
 Date: 2026-11-19 (Asia/Shanghai)
 
 ## Classification

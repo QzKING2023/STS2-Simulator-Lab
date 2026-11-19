@@ -202,6 +202,8 @@ public sealed record ModCompatibilityPreflightV1
     public string ModVersion { get; init; } = "";
     public string SourceAssemblySha256 { get; init; } = "";
     public string? RepairedAssemblySha256 { get; init; }
+    public string? RuntimeEvidenceId { get; init; }
+    public string? RuntimeEvidencePath { get; init; }
     public ModCompatibilityOutcomeV1 Outcome { get; init; }
     public IReadOnlyList<ModCompatibilityRuleV1> Rules { get; init; } = [];
     public IReadOnlyList<ModCompatibilityIssueV1> Issues { get; init; } = [];
@@ -213,6 +215,37 @@ public sealed record ModCompatibilityPreflightV1
     // satisfy either native flow or complete content compatibility gate.
     public bool SatisfiesFlowGate => false;
     public bool SatisfiesContentGate => false;
+
+    /// <summary>
+    /// Reclassifies only the two directory/source identity stops that a
+    /// validated real-game observation can settle. Any other unsupported
+    /// issue remains a stop. The original report is immutable and the
+    /// returned report carries the observation lineage.
+    /// </summary>
+    public ModCompatibilityPreflightV1? PromoteRuntimeEvidence(
+        ModRuntimeCompatibilityEvidenceV1 evidence,
+        CanonicalInputProfileV1 profile)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!evidence.TryGet(ModId, profile, out var observation)) return null;
+        var removable = new HashSet<string>(StringComparer.Ordinal)
+        {
+            ModSourceVersionEvidence.UnsupportedCode,
+            "SNAPSHOT-VARIANT-UNSUPPORTED"
+        };
+        var remaining = (Issues ?? []).Where(x => !removable.Contains(x.StableCode)).ToArray();
+        if (remaining.Any(x => x.Outcome is ModCompatibilityOutcomeV1.Unsupported or ModCompatibilityOutcomeV1.RuntimeFailure or ModCompatibilityOutcomeV1.Blocked))
+            return null;
+        return (this with
+        {
+            Outcome = ModCompatibilityOutcomeV1.Ready,
+            Issues = remaining,
+            RuntimeEvidenceId = observation.EvidenceId,
+            RuntimeEvidencePath = observation.EvidencePath,
+            ReportDigest = ""
+        }).WithComputedDigest();
+    }
 
     public ModCompatibilityPreflightV1 WithComputedDigest() => this with { ReportDigest = ComputeDigest() };
 

@@ -18,6 +18,7 @@ The documentation is grouped by the question it answers. Reports keep their orig
 - [`0.113.1` phase 0/1 freeze](reports/phase0-1-01131-freeze.md) records the real game input pin, immutable Workshop snapshot, and explicit exact-variant boundary.
 - [`0.113.1` current Mod snapshot](reports/phase0-current-mod-snapshot-01131.md) records the latest 14-item Workshop capture and current profile.
 - [`0.113.1` current input audit](reports/phase1-01131-current-input-audit.md) records the 17-Mod closure and exact-variant boundary for that snapshot.
+- [`0.113.1` runtime compatibility verification](reports/mod-runtime-compatibility-01131.md) records the 17-Mod game-process observation and the evidence-backed family-variant selection rule.
 - [Historical copy-ready `0.113.1` session prompts](prompts/STS2_01131_SESSION_PROMPTS.md) remain for comparison; the active one-session route is [CROSS_VERSION_EXECUTION_PATH.md](prompts/CROSS_VERSION_EXECUTION_PATH.md).
 - [M2 phase prompts](prompts/MOD_FULL_RUN_PHASE_PROMPTS.md) are the handoff prompts for each independent session.
 - [Architecture decisions](adr/README.md) indexes the M2 compatibility-boundary ADRs.
