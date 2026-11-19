@@ -119,7 +119,7 @@ try
         {
             discovery = Discover(input.ModId!, resolution!, approved, profile?.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion, errors, ref isolation);
             if (discovery is not null)
-                logs.Add($"discovery digest={discovery.Digest} files={discovery.Files.Count} assemblies={discovery.Assemblies.Count}");
+                logs.Add($"discovery digest={discovery.Digest} files={discovery.Files.Count} assemblies={discovery.Assemblies.Count} potentialUnadaptedGodotApis={discovery.GodotApiDependencies?.PotentialUnadaptedApis.Count ?? 0}");
         }
 
         isolation = isolation with
@@ -480,6 +480,7 @@ static ModWorkerDiscoverySummary? Discover(string modId, DependencyResolution re
     var pcks = new List<string>();
     var dlls = approved.Where(x => x.Kind == "dll").OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.File.RelativePath, StringComparer.Ordinal).ToList();
     var metadata = new List<AssemblyMetadataEvidence>();
+    var selectedPaths = new List<string>();
     try
     {
         foreach (var entry in dlls)
@@ -498,7 +499,7 @@ static ModWorkerDiscoverySummary? Discover(string modId, DependencyResolution re
             foreach (var selected in metadata.Where(x => loadPaths.TryGetValue(x.Name, out var selectedPath) &&
                 string.Equals(selectedPath, x.Path, StringComparison.OrdinalIgnoreCase)))
             {
-                var assembly = alc.LoadFromAssemblyPath(selected.Path);
+                selectedPaths.Add(selected.Path);
                 assemblies.Add(new(selected.Entry.ModId, selected.Entry.File.RelativePath, selected.Name,
                     selected.Version, selected.ModuleVersionId));
             }
@@ -526,6 +527,7 @@ static ModWorkerDiscoverySummary? Discover(string modId, DependencyResolution re
     catch (FileLoadException ex) { errors.Add(new(ModWorkerErrorCode.RuntimeFailure, ex.FileName ?? "<dll>", ex.Message)); return null; }
     catch (Exception ex) { errors.Add(new(ModWorkerErrorCode.RuntimeFailure, "<dll>", ex.GetType().Name + ": " + ex.Message)); return null; }
 
+    var godotApiDependencies = GodotNativeApiDependencyPredictor.AnalyzeAssemblies(selectedPaths);
     var digestInput = new
     {
         schema = "mod-worker-discovery/v1",
@@ -536,7 +538,8 @@ static ModWorkerDiscoverySummary? Discover(string modId, DependencyResolution re
         assemblies = assemblies.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.RelativePath, StringComparer.Ordinal),
         assemblyCandidates = assemblyCandidates.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.AssemblyName, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.RelativePath, StringComparer.Ordinal),
         pcks = pcks.OrderBy(x => x, StringComparer.Ordinal),
-        errors = errors.Select(x => x.StableSummary).OrderBy(x => x, StringComparer.Ordinal)
+        errors = errors.Select(x => x.StableSummary).OrderBy(x => x, StringComparer.Ordinal),
+        godotApiDependencies
     };
     var digest = Digest(JsonSerializer.Serialize(digestInput, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
     return new("mod-worker-discovery/v1", targetGameVersion, modId,
@@ -545,7 +548,7 @@ static ModWorkerDiscoverySummary? Discover(string modId, DependencyResolution re
         assemblies.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.RelativePath, StringComparer.Ordinal).ToArray(),
         assemblyCandidates.OrderBy(x => x.ModId, StringComparer.Ordinal).ThenBy(x => x.AssemblyName, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.RelativePath, StringComparer.Ordinal).ToArray(),
         pcks.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
-        errors.Select(x => x.StableSummary).OrderBy(x => x, StringComparer.Ordinal).ToArray(), digest);
+        errors.Select(x => x.StableSummary).OrderBy(x => x, StringComparer.Ordinal).ToArray(), digest, godotApiDependencies);
 }
 
 static void ValidateFile(ApprovedFile entry, string path, List<ModWorkerError> errors)

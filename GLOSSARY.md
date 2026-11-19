@@ -38,6 +38,10 @@ A host or product surface such as UI, save, map, network, Steam, or cloud behavi
 An external adapter boundary that expresses reusable semantics for more than one Mod or content family without embedding a single-Mod special case.
 _Avoid_: Mod-specific shim, one-off adapter
 
+**Headless Godot adapter**:
+The reusable host boundary in `OfflineSearchHarness` that redirects `GodotSharp` platform services (`OS`, `ProjectSettings`, `FileAccess`, `DirAccess`, `ResourceLoader`, `Time`, `Engine`, `GD`, `Logger`, `Timer`, `RandomNumberGenerator`, and `ScriptManagerBridge`) to managed memory or a per-run sandbox directory (`.build/runs/<run>/user/`) without modifying game or Mod domain behavior.
+_Avoid_: Mod-specific Godot bypass, shared host userdata
+
 **Runtime compatibility family**:
 A set of game patch versions that share an evidenced adapter and runner contract for loading and executing inputs. Family membership does not imply identical cards, values, or content data.
 _Avoid_: version alias, patch-equivalent runtime

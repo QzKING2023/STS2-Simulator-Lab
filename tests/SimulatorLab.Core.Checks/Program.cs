@@ -361,6 +361,7 @@ Check("P3 static intake honors all fixture boundary fields", p3StaticIntake.Depe
 Check("P3 static intake validates and repeats deterministically", p3StaticIntake.Validate(activeProfile).Count == 0 && p3StaticIntake.ReportDigest == p3StaticIntakeRepeat.ReportDigest && p3StaticIntake.ContentUnits.Count == p3StaticIntakeRepeat.ContentUnits.Count);
 var observedP3StaticIntake = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, activeProfile, runtimeEvidence);
 Check("P3 runtime evidence clears source and variant preflight stops", observedP3StaticIntake.Issues.All(x => x.StableCode != "P3-INTAKE-SOURCE-UNSUPPORTED" && x.StableCode != "P3-INTAKE-DEPENDENCY-UNSUPPORTED"));
+GodotApiDependencyPredictionChecks.Run(Check, activeProfile, currentSnapshotRoot, currentSnapshotManifest, p3StaticIntake, observedP3StaticIntake);
 var p3Preflight = JsonSerializer.Deserialize<ModCompatibilityPreflightV1>(File.ReadAllText(Path.Combine(".build", "evidence", "phase6a", "p3-preflight-s1.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } })!;
 var promotedP3Preflight = p3Preflight.PromoteRuntimeEvidence(runtimeEvidence, activeProfile);
 Check("runtime evidence promotes only the explicit P3 directory/source stops", promotedP3Preflight is not null && promotedP3Preflight.Outcome == ModCompatibilityOutcomeV1.Ready && ModCompatibilityClassifierV1.CanContinue(promotedP3Preflight, activeProfile));
@@ -915,5 +916,67 @@ foreach (var failure in SimulatorLab.Core.Checks.BaseLibStage5Checks.Run(Path.Ge
 SimulatorLab.Core.Checks.RitsuLibStage5Checks.Run(Check);
 foreach (var failure in SimulatorLab.Core.Checks.MinionStage5Checks.Run())
     Check($"S5C MinionLib evidence {failure}", false);
+var tripwireInner = new GodotNativeUnavailableException("godotsharp_string_new_with_utf16_chars", "headless tripwire");
+var wrappedTypeInit = new TypeInitializationException("Godot.FileAccess", new System.Reflection.TargetInvocationException(tripwireInner));
+var wrappedAggregate = new AggregateException(new InvalidOperationException("other"), wrappedTypeInit);
+Check("GodotNativeUnavailableException unwraps nested TypeInitializationException/AggregateException",
+    ReferenceEquals(GodotNativeUnavailableException.Find(wrappedAggregate), tripwireInner)
+    && GodotNativeUnavailableException.Find(new InvalidOperationException("plain")) is null);
+Check("GodotNativeUnavailableException maps RuntimeFailure to RUN-E-GODOT-NATIVE",
+    RunEvidenceErrorCodes.For(NativeRunStop.RuntimeFailure, wrappedAggregate) == RunEvidenceErrorCodes.GodotNativeUnavailable
+    && RunEvidenceErrorCodes.For(NativeRunStop.RuntimeFailure, new InvalidOperationException("plain")) == RunEvidenceErrorCodes.RuntimeFailure);
+
+static string? FindLabRootForHeadlessGodotChecks()
+{
+    foreach (var seed in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+    {
+        for (var dir = new DirectoryInfo(Path.GetFullPath(seed)); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "GLOSSARY.md"))
+                && Directory.Exists(Path.Combine(dir.FullName, "docs", "adr")))
+                return dir.FullName;
+        }
+    }
+    return null;
+}
+
+static (int ExitCode, string StdOut, string StdErr) RunHeadlessHarnessCheck(string labRoot, string harnessDll, string flag)
+{
+    using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", $"\"{harnessDll}\" {flag}")
+    {
+        WorkingDirectory = labRoot,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false
+    })!;
+    string stdout = proc.StandardOutput.ReadToEnd();
+    string stderr = proc.StandardError.ReadToEnd();
+    proc.WaitForExit();
+    return (proc.ExitCode, stdout, stderr);
+}
+
+var headlessChecksLabRoot = FindLabRootForHeadlessGodotChecks();
+Check("ADR-0011 and Glossary define Headless Godot adapter",
+    headlessChecksLabRoot is not null
+    && File.Exists(Path.Combine(headlessChecksLabRoot, "docs", "adr", "0011-headless-godot-adapter-and-per-run-user-isolation.md"))
+    && File.ReadAllText(Path.Combine(headlessChecksLabRoot, "GLOSSARY.md")).Contains("Headless Godot adapter", StringComparison.Ordinal));
+
+if (headlessChecksLabRoot is not null)
+{
+    var headlessHarnessDll = Path.Combine(headlessChecksLabRoot, ".build", "native-build", "headless-godot-01131", "bin", "Release", "net9.0", "OfflineSearchHarness.dll");
+    if (File.Exists(headlessHarnessDll))
+    {
+        var tripwireCheck = RunHeadlessHarnessCheck(headlessChecksLabRoot, headlessHarnessDll, "--check-godot-native-tripwire");
+        Check("OfflineSearchHarness --check-godot-native-tripwire exits 0 with HeadlessGodot changes",
+            tripwireCheck.ExitCode == 0 && tripwireCheck.StdOut.Contains("godot-native-tripwire", StringComparison.Ordinal));
+
+        var headlessGodotCheck = RunHeadlessHarnessCheck(headlessChecksLabRoot, headlessHarnessDll, "--check-headless-godot");
+        Check("OfflineSearchHarness --check-headless-godot passes and isolates user:// under .build/runs/_headless-godot-check/user",
+            headlessGodotCheck.ExitCode == 0
+            && headlessGodotCheck.StdOut.Contains("headless-godot ok", StringComparison.Ordinal)
+            && Directory.Exists(Path.Combine(headlessChecksLabRoot, ".build", "runs", "_headless-godot-check", "user")));
+    }
+}
+
 Console.WriteLine($"PASS all {checks} contract checks");
 return 0;

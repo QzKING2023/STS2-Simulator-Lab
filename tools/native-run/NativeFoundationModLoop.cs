@@ -70,6 +70,7 @@ internal static class NativeFoundationModLoop
         var assembly = owner.Assemblies.FirstOrDefault(a => a.GetName().Name == simple)
             ?? owner.LoadFromAssemblyPath(Path.GetFullPath(path));
         Loaded[simple] = assembly;
+        HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
         if (!LoadOrder.Contains(simple, StringComparer.Ordinal)) LoadOrder.Add(simple);
         return assembly;
     }
@@ -82,17 +83,8 @@ internal static class NativeFoundationModLoop
         if (!Directory.Exists(Config.SnapshotRoot)) throw new DirectoryNotFoundException(Config.SnapshotRoot);
         _fixtureAlc = new FoundationAssemblyLoadContext(Config);
         _fixtureAlcWeak = new WeakReference(_fixtureAlc, trackResurrection: false);
-        var addLogger = AccessTools.Method(typeof(OS), "AddLogger");
-        if (addLogger is not null)
-            Patches.Patch(addLogger, prefix: new HarmonyMethod(typeof(NativeFoundationModLoop), nameof(SkipGodotLoggerRegistration)));
-        Patch(typeof(OS), nameof(OS.GetExecutablePath), nameof(ExecutablePath));
-        Patch(typeof(OS), nameof(OS.IsDebugBuild), nameof(NotDebug));
-        Patch(typeof(OS), nameof(OS.GetCmdlineArgs), nameof(CommandLine));
-        Patch(typeof(OS), nameof(OS.GetName), nameof(OsName));
+        HeadlessGodot.SetExecutablePath(Path.Combine(Config.SnapshotRoot, "foundation-worker.exe"));
         Patch(typeof(ModManager), nameof(ModManager.CopyUnmoddedSaveFilesIfNeeded), nameof(RejectCopy));
-        var scriptLookup = AccessTools.Method(AccessTools.TypeByName("Godot.Bridge.ScriptManagerBridge"), "LookupScriptsInAssembly");
-        if (scriptLookup is not null)
-            Patches.Patch(scriptLookup, prefix: new HarmonyMethod(typeof(NativeFoundationModLoop), nameof(SkipGodotScriptLookup)));
         var init = AccessTools.Method(typeof(ModManager), nameof(ModManager.Initialize))
             ?? throw new MissingMethodException(typeof(ModManager).FullName, nameof(ModManager.Initialize));
         var machine = init.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
@@ -113,8 +105,19 @@ internal static class NativeFoundationModLoop
         if (Config.FailurePoint == "initializer" && ModManager.Mods.Any(m => m.state == ModLoadState.Failed))
             RegistrationFailureObserved = true;
         if (ModManager.Mods.Any(m => m.state != ModLoadState.Loaded || m.errors?.Count > 0))
-            throw new InvalidOperationException("foundation loader rejected a configured mod: " + string.Join(" || ", ModManager.Mods.Select(DescribeMod)));
+        {
+            var summary = string.Join(" || ", ModManager.Mods.Select(DescribeMod));
+            if (GodotNativeTripwire.LastHit is { } nativeHit)
+            {
+                throw new GodotNativeUnavailableException(
+                    nativeHit.NativeMethod,
+                    $"{nativeHit.Message} (foundation loader: {summary})\n{nativeHit.StackSummary}");
+            }
+            throw new InvalidOperationException("foundation loader rejected a configured mod: " + summary);
+        }
         Initialized = true;
+        AccessTools.Field(typeof(ReflectionHelper), "_modTypes")?.SetValue(null, null);
+        AccessTools.Field(typeof(ReflectionHelper), "_allTypes")?.SetValue(null, null);
 
         ObserveDuplicateRegistration();
         if (Config.Mode == "reload") ObserveReload(init);
@@ -428,7 +431,7 @@ internal static class NativeFoundationModLoop
             var removeScript = scriptMap?.GetType().GetMethod("RemoveByScriptType", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                 binder: null, types: [typeof(Type), typeof(nint).MakeByRefType()], modifiers: null);
             if (removePath is null && removeScript is null) return;
-            foreach (var assembly in target.Assemblies.ToArray())
+            foreach (var assembly in target.Assemblies.Concat(Loaded.Values).Distinct().ToArray())
             {
                 foreach (var type in SafeGetTypes(assembly))
                 {
@@ -491,6 +494,7 @@ internal static class NativeFoundationModLoop
                 ? existing
                 : owner.LoadFromAssemblyPath(Path.GetFullPath(path));
             Loaded[simple] = assembly;
+            HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
             if (AssemblyLoadContext.GetLoadContext(assembly) == _fixtureAlc)
                 _fixtureAssemblyWeak ??= new WeakReference(assembly, trackResurrection: false);
             if (!LoadOrder.Contains(simple, StringComparer.Ordinal)) LoadOrder.Add(simple);
@@ -509,8 +513,6 @@ internal static class NativeFoundationModLoop
         }
         foreach (var assembly in loaded)
         {
-            if (string.Equals(assembly.GetName().Name, "BaseLib", StringComparison.Ordinal))
-                PatchBaseLibGodotLoggerInitializer(assembly);
             var initializers = SafeGetTypes(assembly).Where(t => t.GetCustomAttribute<ModInitializerAttribute>() is not null).ToArray();
             if (initializers.Length == 0)
             {
@@ -529,35 +531,6 @@ internal static class NativeFoundationModLoop
         }
     }
 
-    private static void PatchBaseLibGodotLoggerInitializer(Assembly assembly)
-    {
-        var type = assembly.GetType("BaseLib.BaseLibMain", throwOnError: true)!;
-        var initializer = type.TypeInitializer
-            ?? throw new MissingMethodException(type.FullName, ".cctor");
-        Patches.Patch(initializer, transpiler: new HarmonyMethod(typeof(NativeFoundationModLoop), nameof(RemoveBaseLibGodotLoggerConstruction)));
-        Events.Add(new { kind = "base-lib-godot-logger-seam", method = initializer.Name });
-    }
-
-    private static IEnumerable<CodeInstruction> RemoveBaseLibGodotLoggerConstruction(IEnumerable<CodeInstruction> source)
-    {
-        var instructions = source.ToList();
-        for (var index = 0; index < instructions.Count; index++)
-        {
-            if (instructions[index].opcode != OpCodes.Newobj || instructions[index].operand is not ConstructorInfo constructor
-                || !string.Equals(constructor.DeclaringType?.FullName, "Godot.Logger", StringComparison.Ordinal))
-                continue;
-
-            if (index < 2) throw new InvalidOperationException("BaseLib Godot.Logger initializer shape is unsupported");
-            instructions[index - 2] = new CodeInstruction(OpCodes.Nop);
-            instructions[index - 1] = new CodeInstruction(OpCodes.Nop);
-            instructions[index] = new CodeInstruction(OpCodes.Ldnull);
-            return instructions;
-        }
-        throw new InvalidOperationException("BaseLib Godot.Logger constructor was not found");
-    }
-
-    private static bool SkipGodotLoggerRegistration() => false;
-
     // Static storage on a closed generic base is not exposed by the open
     // generic type returned from Assembly.GetTypes().  A mod can therefore
     // retain a factory or delegate in e.g. NodeFactory<T> even after every
@@ -574,7 +547,7 @@ internal static class NativeFoundationModLoop
                     if (!type.IsGenericType || type.ContainsGenericParameters) continue;
                     foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                     {
-                        if (field.IsLiteral || field.FieldType.IsValueType || field.FieldType == typeof(string)) continue;
+                        if (field.IsLiteral || IsNonRetainingValueOrSyncType(field.FieldType)) continue;
                         try
                         {
                             var value = field.GetValue(null);
@@ -908,12 +881,7 @@ internal static class NativeFoundationModLoop
     private static string KindOf(AbstractModel model) => model switch { CharacterModel => "Character", CardModel => "Card", RelicModel => "Relic", PowerModel => "Power", _ => "Other" };
     private static Type[] SafeGetTypes(Assembly assembly) { try { return assembly.GetTypes(); } catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t is not null).Cast<Type>().ToArray(); } }
     private static void Patch(Type type, string method, string prefix) => Patches.Patch(AccessTools.Method(type, method)!, prefix: new HarmonyMethod(typeof(NativeFoundationModLoop), prefix));
-    private static bool ExecutablePath(ref string __result) { __result = Path.Combine(Config.SnapshotRoot, "foundation-worker.exe"); return false; }
-    private static bool NotDebug(ref bool __result) { __result = false; return false; }
-    private static bool CommandLine(ref string[] __result) { __result = []; return false; }
-    private static bool OsName(ref string __result) { __result = "Windows"; return false; }
     private static bool RejectCopy() => throw new InvalidOperationException("foundation fixture attempted forbidden save copy");
-    private static bool SkipGodotScriptLookup() => false;
     private static bool HostHasArgument(string argument) => Environment.GetCommandLineArgs().Any(value => value == argument || value == "--" + argument);
     private static IEnumerable<CodeInstruction> CommandLineQueryBridge(IEnumerable<CodeInstruction> source)
     {
@@ -970,7 +938,7 @@ internal static class NativeFoundationModLoop
             (typeof(EventHandler), handler => AppDomain.CurrentDomain.ProcessExit -= (EventHandler)handler),
             (typeof(AssemblyLoadEventHandler), handler => AppDomain.CurrentDomain.AssemblyLoad -= (AssemblyLoadEventHandler)handler)
         };
-        foreach (var assembly in target.Assemblies.ToArray())
+        foreach (var assembly in target.Assemblies.Concat(Loaded.Values).Distinct().ToArray())
         foreach (var type in SafeGetTypes(assembly))
         foreach (var method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
         {
@@ -1145,6 +1113,29 @@ internal static class NativeFoundationModLoop
     // teardown and is not a safe generic cleanup operation.
     private static void ResetModStaticStateForTeardown(IReadOnlyCollection<string>? observedRoots = null)
     {
+        foreach (var assembly in Loaded.Values)
+        {
+            var pipeline = assembly.GetType("STS2RitsuLib.Diagnostics.Logging.RitsuDebugLogPipeline", throwOnError: false);
+            if (pipeline is not null)
+            {
+                try
+                {
+                    pipeline.GetMethod("Shutdown", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                        ?.Invoke(null, null);
+                }
+                catch { }
+            }
+            var telemetry = assembly.GetType("STS2RitsuLib.Telemetry.Diagnostics.DiagnosticsTelemetryCollector", throwOnError: false);
+            if (telemetry is not null)
+            {
+                try
+                {
+                    telemetry.GetMethod("StopEngineErrors", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                        ?.Invoke(null, [null, EventArgs.Empty]);
+                }
+                catch { }
+            }
+        }
         var target = _fixtureAlc;
         if (target is null) return;
         // The entry assembly is collectible; Godot-bearing dependency
@@ -1155,10 +1146,6 @@ internal static class NativeFoundationModLoop
         {
             foreach (var type in SafeGetTypes(assembly))
             {
-                // RitsuLibDataPaths resolves Godot.OS from its type
-                // initializer.  Teardown must not force that presentation
-                // path in a headless worker.
-                if (SkipStaticTeardownType(type)) continue;
                 var staticFields = type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 // Compiler-generated callback caches are ordinary managed
                 // delegates even when their declaring type also carries a
@@ -1179,7 +1166,7 @@ internal static class NativeFoundationModLoop
                     {
                         foreach (var field in staticFields)
                         {
-                            if (field.IsLiteral || field.FieldType.IsValueType || field.FieldType == typeof(string)) continue;
+                            if (field.IsLiteral || IsNonRetainingValueOrSyncType(field.FieldType)) continue;
                             var prefix = typeName + "." + field.Name;
                             if (observedRoots.Any(root => root.StartsWith(prefix, StringComparison.Ordinal)))
                                 ClearStaticReferenceWithoutRead(field);
@@ -1199,7 +1186,7 @@ internal static class NativeFoundationModLoop
                     // reading or writing them can invoke the engine.
                     if (field.FieldType.Assembly == typeof(Godot.GodotObject).Assembly) continue;
                     var fieldType = field.FieldType;
-                    if (fieldType.IsValueType || fieldType == typeof(string)) continue;
+                    if (IsNonRetainingValueOrSyncType(fieldType)) continue;
                     try
                     {
                         var value = field.GetValue(null);
@@ -1253,13 +1240,12 @@ internal static class NativeFoundationModLoop
         {
             foreach (var type in SafeGetTypes(assembly))
             {
-                if (SkipStaticTeardownType(type)) continue;
                 if (type.ContainsGenericParameters
                     || (type.Name.IndexOf("<>c", StringComparison.Ordinal) < 0
                         && type.Name.IndexOf("DisplayClass", StringComparison.Ordinal) < 0)) continue;
                 foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                 {
-                    if (field.IsLiteral || field.FieldType.IsValueType || field.FieldType == typeof(string)
+                    if (field.IsLiteral || IsNonRetainingValueOrSyncType(field.FieldType)
                         || field.FieldType.Assembly == typeof(Godot.GodotObject).Assembly) continue;
                     try
                     {
@@ -1290,7 +1276,6 @@ internal static class NativeFoundationModLoop
         {
             foreach (var type in SafeGetTypes(assembly))
             {
-                if (SkipStaticTeardownType(type)) continue;
                 var staticFields = type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 if (staticFields.Any(field => field.FieldType.Assembly == typeof(Godot.GodotObject).Assembly)) continue;
                 foreach (var field in staticFields)
@@ -1306,7 +1291,7 @@ internal static class NativeFoundationModLoop
         {
             foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
             {
-                if (field.IsLiteral || field.FieldType.IsValueType || field.FieldType == typeof(string)
+                if (field.IsLiteral || IsNonRetainingValueOrSyncType(field.FieldType)
                     || field.FieldType.Assembly == typeof(Godot.GodotObject).Assembly) continue;
                 try
                 {
@@ -1367,8 +1352,13 @@ internal static class NativeFoundationModLoop
         }
     }
 
-    private static bool SkipStaticTeardownType(Type type) =>
-        type.FullName?.Contains("RitsuLibDataPaths", StringComparison.Ordinal) == true;
+    private static bool IsNonRetainingValueOrSyncType(Type fieldType) =>
+        fieldType.IsValueType
+        || fieldType == typeof(string)
+        || fieldType == typeof(System.Threading.Lock)
+        || fieldType == typeof(System.Threading.SemaphoreSlim)
+        || fieldType == typeof(System.Threading.ReaderWriterLockSlim)
+        || fieldType == typeof(System.Threading.Mutex);
 
     private static bool IsCollectibleFieldType(Type fieldType, AssemblyLoadContext target)
     {

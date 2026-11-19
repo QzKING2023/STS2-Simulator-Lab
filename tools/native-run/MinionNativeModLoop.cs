@@ -56,6 +56,7 @@ internal static class MinionNativeModLoop
         if (path is null) return null;
         var assembly = context.LoadFromAssemblyPath(path);
         Loaded[simple] = assembly;
+        HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
         if (!LoadOrder.Contains(simple, StringComparer.Ordinal)) LoadOrder.Add(simple);
         return assembly;
     }
@@ -77,10 +78,7 @@ internal static class MinionNativeModLoop
         if (!Enabled) return;
         if (!TestMode.IsOn || SteamInitializer.Initialized)
             throw new InvalidOperationException("Minion stage 9 requires offline TestMode");
-        Patch(typeof(OS), nameof(OS.GetExecutablePath), nameof(ExecutablePath));
-        Patch(typeof(OS), nameof(OS.IsDebugBuild), nameof(NotDebug));
-        Patch(typeof(OS), nameof(OS.GetCmdlineArgs), nameof(CommandLine));
-        Patch(typeof(OS), nameof(OS.GetUserDataDir), nameof(UserDataDir));
+        HeadlessGodot.SetExecutablePath(Path.Combine(SnapshotRoot, "minion-stage9.exe"));
         Patch(typeof(ModManager), nameof(ModManager.CopyUnmoddedSaveFilesIfNeeded), nameof(RejectCopy));
         var init = AccessTools.Method(typeof(ModManager), nameof(ModManager.Initialize))
             ?? throw new MissingMethodException(typeof(ModManager).FullName, nameof(ModManager.Initialize));
@@ -88,9 +86,6 @@ internal static class MinionNativeModLoop
             ?? throw new InvalidOperationException("ModManager.Initialize has no async state machine");
         Patches.Patch(AccessTools.Method(machine, "MoveNext")!,
             transpiler: new HarmonyMethod(typeof(MinionNativeModLoop), nameof(CommandLineQueryBridge)));
-        var scriptLookup = AccessTools.Method(AccessTools.TypeByName("Godot.Bridge.ScriptManagerBridge"), "LookupScriptsInAssembly");
-        if (scriptLookup is not null)
-            Patches.Patch(scriptLookup, prefix: new HarmonyMethod(typeof(MinionNativeModLoop), nameof(SkipGodotScriptLookup)));
 
         ModManager.ResetForTests();
         var settings = new ModSettings { PlayerAgreedToModLoading = true };
@@ -257,6 +252,7 @@ internal static class MinionNativeModLoop
             var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a => a.GetName().Name == name)
                 ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
             Loaded[name] = assembly;
+            HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
             LoadOrder.Add(name);
         }
         var main = Loaded["STS2-RitsuLib"];
@@ -268,6 +264,7 @@ internal static class MinionNativeModLoop
         var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a => a.GetName().Name == id)
             ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
         Loaded[id] = assembly;
+        HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
         LoadOrder.Add(id);
         ModManager.AssociateAssemblyWithMod(id, assembly);
         return assembly;
@@ -275,11 +272,7 @@ internal static class MinionNativeModLoop
 
     private static void Patch(Type type, string method, string prefix) =>
         Patches.Patch(AccessTools.Method(type, method)!, prefix: new HarmonyMethod(typeof(MinionNativeModLoop), prefix));
-    private static bool ExecutablePath(ref string __result) { __result = Path.Combine(SnapshotRoot, "minion-stage9.exe"); return false; }
-    private static bool NotDebug(ref bool __result) { __result = false; return false; }
-    private static bool CommandLine(ref string[] __result) { __result = []; return false; }
     private static bool RejectCopy() => throw new InvalidOperationException("stage 9 ModManager attempted forbidden save copy");
-    private static bool SkipGodotScriptLookup() => false;
     private static bool HostHasArgument(string argument) => Environment.GetCommandLineArgs().Any(value => value == argument || value == "--" + argument);
     private static IEnumerable<CodeInstruction> CommandLineQueryBridge(IEnumerable<CodeInstruction> source)
     {
@@ -292,12 +285,6 @@ internal static class MinionNativeModLoop
     }
     private static string Required(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value && Directory.Exists(value)
         ? Path.GetFullPath(value) : throw new InvalidOperationException($"Missing stage 9 profile path: {name}");
-    private static bool UserDataDir(ref string __result)
-    {
-        var root = Environment.GetEnvironmentVariable("SIMULATORLAB_MINION_OUTPUT");
-        if (string.IsNullOrWhiteSpace(root)) root = Path.Combine((string)AppContext.GetData("LabRoot")!, ".build", "runs", "minion-stage9-isolated");
-        var userData = Path.Combine(Path.GetFullPath(root), "minion-userdata"); Directory.CreateDirectory(userData); __result = userData; return false;
-    }
 
     private sealed class SnapshotFileIo(string snapshot) : IModManagerFileIo
     {

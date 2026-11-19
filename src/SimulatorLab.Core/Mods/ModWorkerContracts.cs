@@ -110,7 +110,8 @@ public sealed record ModWorkerDiscoverySummary(
     IReadOnlyList<ModWorkerAssemblyCandidateEvidence> AssemblyCandidates,
     IReadOnlyList<string> PckFiles,
     IReadOnlyList<string> Errors,
-    string Digest);
+    string Digest,
+    GodotNativeApiDependencyPredictionV1? GodotApiDependencies = null);
 
 public sealed record ModWorkerIsolationEvidence(
     bool WorkerProcess,

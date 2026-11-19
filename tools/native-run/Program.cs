@@ -331,6 +331,8 @@ internal static partial class Program
         if(args.Length==2&&args[0]=="--review-full-run"){try{Console.WriteLine(JsonSerializer.Serialize(NativeFullRunContract.Review(args[1]),Json));return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
         if(args.Length==2&&args[0]=="--check-full-run-events"){try{Console.WriteLine(JsonSerializer.Serialize(NativeFullRunContract.ReviewEvents(JsonDocument.Parse(File.ReadAllText(args[1])).RootElement.EnumerateArray()),Json));return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
         if(args.Length==1&&args[0]=="--check-full-run-budgets"){var c=new NativeFullRun.Limits("native-full-run/v1",1200,768,150,268435456);NativeFullRun.Validate(c);NativeFullRun.CheckCounts(c,1199,767,149,true);int rejected=0;foreach(var x in new[]{(1200,0,0d,false),(0,768,0d,true),(0,0,150d,false)})try{NativeFullRun.CheckCounts(c,x.Item1,x.Item2,x.Item3,x.Item4);}catch(TimeoutException){rejected++;}Console.WriteLine("global-budget-boundaries rejected="+rejected);return rejected==3?0:1;}
+        if(args.Length==1&&args[0]=="--check-godot-native-tripwire"){return CheckGodotNativeTripwire();}
+        if(args.Length==1&&args[0]=="--check-headless-godot"){return CheckHeadlessGodot();}
         if(args.Length==2&&args[0]=="--check-solver-action-binding"){try{var v=JsonDocument.Parse(File.ReadAllText(args[1])).RootElement;NativeSolverActionContract.Bind(v.GetProperty("action"),v.GetProperty("query"),v.GetProperty("decision"),choices:true,potions:true);return 0;}catch(Exception ex){Console.Error.WriteLine(ex.Message);return 1;}}
         if(args.Length==2&&args[0]=="--review-solver-coordinator-prefix")return NativeEvidence.Review(args[1],solverCoordinatorPrefix:true);
         if(args.Length==3&&args[0]=="--check-coordinator-policy"){try{var q=JsonDocument.Parse(File.ReadAllText(args[1])).RootElement;var c=JsonDocument.Parse(File.ReadAllText(args[2])).RootElement;NativeSolverCoordinator.BindSettings(q,c);NativeSolverCoordinator.Budget(q,c.TryGetProperty("SearchParallelism",out var dp)?dp.GetInt32():1,NativeSolverCoordinator.Limit(c));var rejection=NativeSolverCoordinator.Rejection(q,NativeSolverCoordinator.Guarded(c));if(rejection!=null)throw new NativeDataException(rejection);return 0;}catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name+": "+ex.Message);return 1;}}
@@ -349,7 +351,7 @@ internal static partial class Program
         string lab=(string?)AppContext.GetData("LabRoot")??Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../.."));
         string allowed=Path.Combine(lab,".build","runs")+Path.DirectorySeparatorChar;
         if(!output.StartsWith(allowed,StringComparison.OrdinalIgnoreCase))return 1;
-        Directory.CreateDirectory(output);string seed=args[1];
+        Directory.CreateDirectory(output);HeadlessGodot.ConfigureRunRoot(output);string seed=args[1];
         replayPath=args.Length>2&&!string.IsNullOrEmpty(args[2])?args[2]:null;
         scenario=args.Length>4?args[4]:"slice-skip";
         NativeLifecycle.Active=NativeLifecycle.CaptureScenario(scenario);NativeLifecycle.Scenario=scenario;NativePreparation.Configure(scenario);
@@ -490,6 +492,7 @@ internal static partial class Program
         catch(NativeStrategyStoppedException ex){stop=NativeRunStop.StrategyStopped;error=ex.ToString();}
         catch(NativeEnvironmentBlockedException ex){stop=NativeRunStop.EnvironmentBlocked;error=ex.ToString();}
         catch(NativeRuntimeFailureException ex){stop=NativeRunStop.RuntimeFailure;error=ex.ToString();}
+        catch(Exception ex) when (GodotNativeUnavailableException.Find(ex) is not null){stop=NativeRunStop.RuntimeFailure;error=ex.ToString();}
         catch(Exception ex){stop=NativeRunStop.EngineError;error=ex.ToString();}
         selectorScope?.Dispose();
         if(rewardSelectorInstalled){RewardsSet.testSelector=previousRewardSelector;Write("reward-choices.json",NativeRewards.Transcript);}
@@ -509,7 +512,213 @@ internal static partial class Program
         if(NativeFoundationModLoop.Enabled){NativeFoundationModLoop.WriteProbe(output,seed,replayPath!=null||scenario.EndsWith("-replay",StringComparison.Ordinal),terminal,stop,error);NativeFoundationModLoop.FinalizeTeardownAfterProbe(output);}
         if(dispatched>confirmed && error!=null)terminal=NativeRunTerminal.Unknown;
         var result=new NativeRunResultV1{Terminal=terminal,Stop=stop,Dispatched=dispatched,Confirmed=confirmed,DataComplete=error==null,LastBoundary=last,Error=error};
-        Write("result.json",new{result,validation=result.Validate(),rawExit=result.ExitCode,scope=scenario,provenance,trace=seal,choicesSubmitted=NativeChoices.Submitted,guards=new{NativeHost.ProgressWrites,NativeHost.ReplayWrites,NativeHost.TelemetryCalls,faults=NativeHost.Faults.Select(e=>e.ToString()).ToArray(),isolation=NativeHost.IsolationEvidence},seams=NativeHost.Seams,bootstrap=GameBootstrap.Bypasses,loadedAssemblies=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetName().Name).Order().ToArray()});
+        Write("result.json",new{result,validation=result.Validate(),rawExit=result.ExitCode,scope=scenario,provenance,trace=seal,choicesSubmitted=NativeChoices.Submitted,guards=new{NativeHost.ProgressWrites,NativeHost.ReplayWrites,NativeHost.TelemetryCalls,faults=NativeHost.Faults.Select(e=>e.ToString()).ToArray(),isolation=NativeHost.IsolationEvidence,godotNativeTripwire=GodotNativeTripwire.Snapshot()},seams=NativeHost.Seams,bootstrap=GameBootstrap.Bypasses,loadedAssemblies=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetName().Name).Order().ToArray()});
         NativeTiming.Write(output);Console.WriteLine(JsonSerializer.Serialize(result,Json));return result.ExitCode;
+    }
+
+    static int CheckGodotNativeTripwire()
+    {
+        GodotNativeTripwire.Install();
+        if (!GodotNativeTripwire.Active || GodotNativeTripwire.DetouredCount == 0 || GodotNativeTripwire.FailedCount != 0)
+        {
+            Console.Error.WriteLine($"Tripwire installation incomplete: {JsonSerializer.Serialize(GodotNativeTripwire.Snapshot(), Json)}");
+            return 1;
+        }
+        var managedVariant = Godot.Variant.From(42);
+        var emptyName = new Godot.StringName();
+        if (managedVariant.AsInt32() != 42 || !emptyName.IsEmpty || GodotNativeTripwire.LastHit is not null)
+        {
+            Console.Error.WriteLine("Tripwire blocked managed-only Godot value operations.");
+            return 1;
+        }
+        GodotNativeUnavailableException? tripped = null;
+        try { _ = Godot.FileAccess.FileExists("user://tripwire_check"); }
+        catch (Exception ex) { tripped = GodotNativeUnavailableException.Find(ex); }
+        if (tripped is null || string.IsNullOrWhiteSpace(tripped.NativeMethod))
+        {
+            Console.Error.WriteLine("Unbypassed Godot.FileAccess.FileExists did not trip GodotNativeUnavailableException.");
+            return 1;
+        }
+        Console.WriteLine($"godot-native-tripwire detoured={GodotNativeTripwire.DetouredCount} failed={GodotNativeTripwire.FailedCount} tripped={tripped.NativeMethod}");
+        GodotNativeTripwire.ClearRecordedHits();
+        return 0;
+    }
+
+    static int CheckHeadlessGodot()
+    {
+        string lab = (string?)AppContext.GetData("LabRoot") ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../.."));
+        string runRoot = Path.GetFullPath(Path.Combine(lab, ".build", "runs", "_headless-godot-check"));
+        if (Directory.Exists(runRoot))
+            Directory.Delete(runRoot, recursive: true);
+
+        HeadlessGodot.ConfigureRunRoot(runRoot);
+        GameBootstrap.ApplyGodotBypasses();
+        HeadlessGodot.Install(GameBootstrap.Harmony);
+        GameBootstrap.SkipGodotNodeStaticConstructors();
+        GodotNativeTripwire.Install();
+
+        string expectedUserRoot = Path.GetFullPath(Path.Combine(runRoot, "user"));
+        static bool IsUnder(string path, string root)
+        {
+            string full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string expected = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(full, expected, StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(expected + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        string[] osDirs =
+        [
+            Godot.OS.GetUserDataDir(),
+            Godot.OS.GetDataDir(),
+            Godot.OS.GetConfigDir(),
+            Godot.OS.GetCacheDir(),
+            Godot.OS.GetTempDir(),
+            Godot.ProjectSettings.GlobalizePath("user://ritsulib/store.json"),
+            Godot.ProjectSettings.GlobalizePath("offline:/mod_data/com.ritsukage.sts2-RitsuLib"),
+        ];
+        foreach (string dir in osDirs)
+        {
+            if (!IsUnder(dir, expectedUserRoot))
+            {
+                Console.Error.WriteLine($"HeadlessGodot directory escaped expected user root '{expectedUserRoot}': '{dir}'");
+                return 1;
+            }
+        }
+
+        if (Godot.DirAccess.MakeDirRecursiveAbsolute("user://ritsulib/sub") != Godot.Error.Ok
+            || !Godot.DirAccess.DirExistsAbsolute("user://ritsulib/sub")
+            || Godot.DirAccess.MakeDirRecursiveAbsolute("offline:/mod_data/com.ritsukage.sts2-RitsuLib") != Godot.Error.Ok
+            || !Godot.DirAccess.DirExistsAbsolute("offline:/mod_data/com.ritsukage.sts2-RitsuLib"))
+        {
+            Console.Error.WriteLine("HeadlessGodot DirAccess.MakeDirRecursiveAbsolute/DirExistsAbsolute failed for user:// or offline:/ sandbox path.");
+            return 1;
+        }
+
+        const string payload = "{\"mod\":\"STS2-RitsuLib\",\"ok\":true}\n";
+        using (var writer = Godot.FileAccess.Open("user://ritsulib/sub/test.json", Godot.FileAccess.ModeFlags.Write))
+        {
+            if (writer is null)
+            {
+                Console.Error.WriteLine($"HeadlessGodot FileAccess.Open Write returned null: {Godot.FileAccess.GetOpenError()}");
+                return 1;
+            }
+            writer.StoreString(payload);
+            writer.Close();
+        }
+
+        if (!Godot.FileAccess.FileExists("user://ritsulib/sub/test.json")
+            || Godot.FileAccess.GetFileAsString("user://ritsulib/sub/test.json") != payload)
+        {
+            Console.Error.WriteLine("HeadlessGodot FileAccess.FileExists/GetFileAsString mismatch after write.");
+            return 1;
+        }
+
+        using (var reader = Godot.FileAccess.Open("user://ritsulib/sub/test.json", Godot.FileAccess.ModeFlags.Read))
+        {
+            if (reader is null || reader.GetAsText(false) != payload)
+            {
+                Console.Error.WriteLine("HeadlessGodot FileAccess.Open Read/GetAsText(false) mismatch.");
+                return 1;
+            }
+        }
+
+        using (var dir = Godot.DirAccess.Open("user://ritsulib/sub"))
+        {
+            if (dir is null || !dir.GetFiles().Contains("test.json", StringComparer.Ordinal))
+            {
+                Console.Error.WriteLine("HeadlessGodot DirAccess.Open/GetFiles did not report test.json.");
+                return 1;
+            }
+            dir.ListDirBegin();
+            var listed = new List<string>();
+            while (true)
+            {
+                string next = dir.GetNext();
+                if (string.IsNullOrEmpty(next)) break;
+                listed.Add(next);
+            }
+            dir.ListDirEnd();
+            if (!listed.Contains("test.json", StringComparer.Ordinal))
+            {
+                Console.Error.WriteLine("HeadlessGodot DirAccess.ListDirBegin/GetNext did not yield test.json.");
+                return 1;
+            }
+            if (dir.Rename("test.json", "renamed.json") != Godot.Error.Ok
+                || !Godot.FileAccess.FileExists("user://ritsulib/sub/renamed.json")
+                || dir.Remove("renamed.json") != Godot.Error.Ok
+                || Godot.FileAccess.FileExists("user://ritsulib/sub/renamed.json"))
+            {
+                Console.Error.WriteLine("HeadlessGodot DirAccess Rename/Remove check failed.");
+                return 1;
+            }
+        }
+
+        using (var escaped = Godot.FileAccess.Open("user://../../escape.txt", Godot.FileAccess.ModeFlags.Write))
+        {
+            if (escaped is not null || Godot.FileAccess.GetOpenError() != Godot.Error.Unauthorized)
+            {
+                Console.Error.WriteLine($"HeadlessGodot failed to reject path escape: err={Godot.FileAccess.GetOpenError()}");
+                return 1;
+            }
+        }
+        using (var resWrite = Godot.FileAccess.Open("res://readonly.txt", Godot.FileAccess.ModeFlags.Write))
+        {
+            if (resWrite is not null || Godot.FileAccess.GetOpenError() != Godot.Error.Unauthorized)
+            {
+                Console.Error.WriteLine($"HeadlessGodot failed to reject res:// write: err={Godot.FileAccess.GetOpenError()}");
+                return 1;
+            }
+        }
+        if (Godot.FileAccess.FileExists("res://readonly.txt"))
+        {
+            Console.Error.WriteLine("HeadlessGodot FileExists(res://readonly.txt) unexpectedly returned true.");
+            return 1;
+        }
+
+        if (Godot.ResourceLoader.Exists("res://images/packed/sprite_fonts/ironclad_energy_icon.png")
+            || Godot.ResourceLoader.Load("res://images/packed/sprite_fonts/ironclad_energy_icon.png") is not null)
+        {
+            Console.Error.WriteLine("HeadlessGodot ResourceLoader returned unexpected result for res:// asset.");
+            return 1;
+        }
+
+        string energyIconPath = MegaCrit.Sts2.Core.Helpers.EnergyIconHelper.GetPath("ironclad");
+        if (string.IsNullOrWhiteSpace(energyIconPath))
+        {
+            Console.Error.WriteLine("EnergyIconHelper.GetPath returned empty string.");
+            return 1;
+        }
+
+        _ = Godot.Time.GetTicksMsec();
+        _ = Godot.Time.GetTicksUsec();
+        _ = Godot.Time.GetUnixTimeFromSystem();
+        using var stringName = new Godot.StringName("headless_test");
+        using var nodePath = new Godot.NodePath("root/child");
+        using var rng = new Godot.RandomNumberGenerator();
+        using var fontVariation = new Godot.FontVariation();
+        if (fontVariation.GetBaseFont() is not null || fontVariation.ResourcePath != string.Empty)
+        {
+            Console.Error.WriteLine($"HeadlessGodot FontVariation stub returned unexpected state: base={fontVariation.GetBaseFont()} path='{fontVariation.ResourcePath}'");
+            return 1;
+        }
+        Godot.Callable.From(() => { }).CallDeferred();
+        if (GodotNativeTripwire.LastHit is not null)
+        {
+            Console.Error.WriteLine($"HeadlessGodot adapted calls unexpectedly hit GodotNativeTripwire: {GodotNativeTripwire.LastHit}");
+            return 1;
+        }
+
+        GodotNativeUnavailableException? unadaptedTripped = null;
+        try { _ = Godot.DisplayServer.GetName(); }
+        catch (Exception ex) { unadaptedTripped = GodotNativeUnavailableException.Find(ex); }
+        if (unadaptedTripped is null)
+        {
+            Console.Error.WriteLine("Unadapted Godot.DisplayServer.GetName did not trip GodotNativeUnavailableException.");
+            return 1;
+        }
+
+        GodotNativeTripwire.ClearRecordedHits();
+        Console.WriteLine($"headless-godot ok userRoot={expectedUserRoot} energyIcon={energyIconPath} unadaptedTrip={unadaptedTripped.NativeMethod}");
+        return 0;
     }
 }

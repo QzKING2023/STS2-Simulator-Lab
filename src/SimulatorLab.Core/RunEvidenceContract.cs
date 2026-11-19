@@ -13,11 +13,17 @@ public static class RunEvidenceErrorCodes
     public const string InvalidAction = "RUN-E-INVALID-ACTION";
     public const string EngineError = "RUN-E-ENGINE";
     public const string RuntimeFailure = "RUN-E-RUNTIME";
+    public const string GodotNativeUnavailable = "RUN-E-GODOT-NATIVE";
     public const string EnvironmentBlocked = "RUN-E-ENVIRONMENT";
     public const string StrategyStopped = "RUN-E-STRATEGY";
     public const string ProcessCrashed = "RUN-E-PROCESS";
     public const string Interrupted = "RUN-E-INTERRUPTED";
     public const string DataError = "RUN-E-DATA";
+
+    public static string For(NativeRunStop stop, Exception? exception) =>
+        stop == NativeRunStop.RuntimeFailure && GodotNativeUnavailableException.Find(exception) is not null
+            ? GodotNativeUnavailable
+            : For(stop);
 
     public static string For(NativeRunStop stop) => stop switch
     {

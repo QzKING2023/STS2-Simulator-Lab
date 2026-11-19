@@ -73,6 +73,7 @@ public sealed record P3MakotoStaticIntakeV1
     public IReadOnlyList<string> DependencyClosure { get; init; } = [];
     public IReadOnlyList<string> LoadOrder { get; init; } = [];
     public IReadOnlyList<P3MakotoContentUnitV1> ContentUnits { get; init; } = [];
+    public GodotNativeApiDependencyPredictionV1 GodotApiDependencies { get; init; } = GodotNativeApiDependencyPredictionV1.Empty;
     public IReadOnlyList<P3MakotoIntakeIssueV1> Issues { get; init; } = [];
     public P3MakotoIntakeOutcomeV1 Outcome { get; init; }
     public string Classification => Outcome.ToString();
@@ -158,13 +159,17 @@ public static class P3MakotoStaticIntake
         string sourcePckSha = pck?.Sha256 ?? "";
         var units = new List<P3MakotoContentUnitV1>();
         var pckResourcePaths = new List<string>();
+        var godotApiDependencies = GodotNativeApiDependencyPredictionV1.Empty;
         if (dll is not null)
         {
             var dllPath = Path.Combine(snapshotDirectory, manifest.Source.SnapshotRelativeRoot, dll.RelativePath.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(dllPath))
                 issues.Add(new("P3-INTAKE-DLL-002", dll.RelativePath, "P3 assembly bytes are absent from the snapshot.", P3MakotoIntakeOutcomeV1.BLOCKED));
             else
+            {
                 units.AddRange(DiscoverTypes(dllPath, dll.RelativePath, profile.TargetGameVersion, issues));
+                godotApiDependencies = PredictGodotApiDependencies(dllPath);
+            }
         }
         if (pck is not null)
         {
@@ -190,6 +195,7 @@ public static class P3MakotoStaticIntake
             PckResourcePaths = pckResourcePaths.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             DependencyClosure = resolution.DependencyClosure.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             LoadOrder = resolution.LoadOrder.ToArray(), ContentUnits = units,
+            GodotApiDependencies = godotApiDependencies,
             Issues = issues.OrderBy(x => x.StableCode, StringComparer.Ordinal).ThenBy(x => x.Path, StringComparer.Ordinal).ToArray(),
             Outcome = outcome,
         }.WithComputedDigest();
@@ -238,6 +244,18 @@ public static class P3MakotoStaticIntake
             issues.Add(new("P3-INTAKE-METADATA-001", relativePath, ex.Message, P3MakotoIntakeOutcomeV1.BLOCKED));
         }
         return rows.GroupBy(x => x.ContentUnitId, StringComparer.Ordinal).Select(x => x.First()).OrderBy(x => x.ContentUnitId, StringComparer.Ordinal).ToArray();
+    }
+
+    private static GodotNativeApiDependencyPredictionV1 PredictGodotApiDependencies(string path)
+    {
+        try
+        {
+            return GodotNativeApiDependencyPredictor.AnalyzeAssembly(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidDataException)
+        {
+            return GodotNativeApiDependencyPredictionV1.Empty;
+        }
     }
 
     private static P3MakotoContentKindV1 Classify(string name, string ns)

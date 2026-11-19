@@ -38,9 +38,7 @@ internal static class WatcherNativeModLoop
     {
         if (!Enabled) return;
         if (!TestMode.IsOn || SteamInitializer.Initialized) throw new InvalidOperationException("Watcher profile requires offline TestMode");
-        Patch(typeof(OS), nameof(OS.GetExecutablePath), nameof(ExecutablePath));
-        Patch(typeof(OS), nameof(OS.IsDebugBuild), nameof(NotDebug));
-        Patch(typeof(OS), nameof(OS.GetCmdlineArgs), nameof(CommandLine));
+        HeadlessGodot.SetExecutablePath(Path.Combine(SnapshotRoot, "watcher-stage6.exe"));
         Patch(typeof(ModManager), nameof(ModManager.CopyUnmoddedSaveFilesIfNeeded), nameof(RejectCopy));
         var init = AccessTools.Method(typeof(ModManager), nameof(ModManager.Initialize))
             ?? throw new MissingMethodException(typeof(ModManager).FullName, nameof(ModManager.Initialize));
@@ -145,6 +143,7 @@ internal static class WatcherNativeModLoop
         var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a => a.GetName().Name == id)
             ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
         Loaded[id] = assembly;
+        HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
         ModManager.AssociateAssemblyWithMod(id, assembly);
         if (id == "BaseLib")
         {
@@ -184,9 +183,6 @@ internal static class WatcherNativeModLoop
     }
 
     private static void Patch(Type type, string method, string prefix) => Patches.Patch(AccessTools.Method(type, method)!, prefix: new HarmonyMethod(typeof(WatcherNativeModLoop), prefix));
-    private static bool ExecutablePath(ref string __result) { __result = Path.Combine(SnapshotRoot, "watcher-stage6.exe"); return false; }
-    private static bool NotDebug(ref bool __result) { __result = false; return false; }
-    private static bool CommandLine(ref string[] __result) { __result = []; return false; }
     private static bool RejectCopy() => throw new InvalidOperationException("Watcher ModManager attempted forbidden save copy");
     private static bool HostHasArgument(string argument) => Environment.GetCommandLineArgs().Any(value => value == argument || value == "--" + argument);
     private static IEnumerable<CodeInstruction> CommandLineQueryBridge(IEnumerable<CodeInstruction> source)

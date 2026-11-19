@@ -22,7 +22,7 @@ internal static class NativeSolverProfile
     static JsonElement? inputLock;
     static JsonElement Lock=>inputLock??=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"solver-lock.json"))).RootElement;
     static JsonElement Row(string name)=>Lock.GetProperty("assemblies").EnumerateArray().Single(r=>r.GetProperty("name").GetString()==name);
-    static void Validate(string path,string expected){if(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))!=expected)throw new InvalidOperationException("Solver dependency hash mismatch: "+path);}
+    static void Validate(string path,string expected){if(!string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),expected,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Solver dependency hash mismatch: "+path);}
     internal static Assembly Resolve(AssemblyLoadContext context,AssemblyName name)
     {
         string simple=name.Name!;

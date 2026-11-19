@@ -73,10 +73,7 @@ internal static class KaguyaNativeModLoop
         if (!Enabled) return;
         if (!TestMode.IsOn || SteamInitializer.Initialized)
             throw new InvalidOperationException("Kaguya profile requires offline TestMode");
-        Patch(typeof(OS), nameof(OS.GetExecutablePath), nameof(ExecutablePath));
-        Patch(typeof(OS), nameof(OS.IsDebugBuild), nameof(NotDebug));
-        Patch(typeof(OS), nameof(OS.GetCmdlineArgs), nameof(CommandLine));
-        Patch(typeof(OS), nameof(OS.GetUserDataDir), nameof(UserDataDir));
+        HeadlessGodot.SetExecutablePath(Path.Combine(SnapshotRoot, "kaguya-stage8.exe"));
         Patch(typeof(ModManager), nameof(ModManager.CopyUnmoddedSaveFilesIfNeeded), nameof(RejectCopy));
         var init = AccessTools.Method(typeof(ModManager), nameof(ModManager.Initialize))
             ?? throw new MissingMethodException(typeof(ModManager).FullName, nameof(ModManager.Initialize));
@@ -84,9 +81,6 @@ internal static class KaguyaNativeModLoop
             ?? throw new InvalidOperationException("ModManager.Initialize has no async state machine");
         Patches.Patch(AccessTools.Method(machine, "MoveNext")!,
             transpiler: new HarmonyMethod(typeof(KaguyaNativeModLoop), nameof(CommandLineQueryBridge)));
-        var scriptLookup = AccessTools.Method(AccessTools.TypeByName("Godot.Bridge.ScriptManagerBridge"), "LookupScriptsInAssembly");
-        if (scriptLookup is not null)
-            Patches.Patch(scriptLookup, prefix: new HarmonyMethod(typeof(KaguyaNativeModLoop), nameof(SkipGodotScriptLookup)));
         var move = AccessTools.Method(typeof(MonsterModel), nameof(MonsterModel.PerformMove))
             ?? throw new MissingMethodException(typeof(MonsterModel).FullName, nameof(MonsterModel.PerformMove));
         Patches.Patch(move,
@@ -115,24 +109,9 @@ internal static class KaguyaNativeModLoop
                 prefix: new HarmonyMethod(typeof(KaguyaNativeModLoop), audioStopAllAdapter));
             Events.Add("kaguya-platform-bypass:debug-audio-headless");
         }
-        var mainLoop = AccessTools.Method(typeof(Godot.Engine), nameof(Godot.Engine.GetMainLoop));
-        if (mainLoop is not null)
-        {
-            Patches.Patch(mainLoop, prefix: new HarmonyMethod(typeof(KaguyaNativeModLoop), nameof(HeadlessMainLoop)));
-            Events.Add("kaguya-platform-bypass:engine-main-loop-headless");
-        }
-        var simplifyPath = AccessTools.Method(typeof(Godot.StringExtensions), "SimplifyPath", [typeof(string)]);
-        if (simplifyPath is not null)
-        {
-            Patches.Patch(simplifyPath, prefix: new HarmonyMethod(typeof(KaguyaNativeModLoop), nameof(SkipSimplifyPath)));
-            Events.Add("kaguya-platform-bypass:string-path-headless");
-        }
-        var randRange = AccessTools.Method(typeof(Godot.GD), "RandRange", [typeof(double), typeof(double)]);
-        if (randRange is not null)
-        {
-            Patches.Patch(randRange, prefix: new HarmonyMethod(typeof(KaguyaNativeModLoop), nameof(KaguyaRandRange)));
-            Events.Add("kaguya-platform-bypass:gd-rand-range-headless");
-        }
+        Events.Add("kaguya-platform-bypass:engine-main-loop-headless");
+        Events.Add("kaguya-platform-bypass:string-path-headless");
+        Events.Add("kaguya-platform-bypass:gd-rand-range-headless");
         var assetCache = AccessTools.TypeByName("MegaCrit.Sts2.Core.Assets.AssetCache");
         var loadAsset = assetCache is null ? null : AccessTools.Method(assetCache, "LoadAsset", [typeof(string)]);
         if (loadAsset is not null)
@@ -398,6 +377,7 @@ internal static class KaguyaNativeModLoop
         var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a => a.GetName().Name == id)
             ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
         Loaded[id] = assembly;
+        HeadlessGodot.SkipAssemblyGodotStaticConstructors(assembly);
         ModManager.AssociateAssemblyWithMod(id, assembly);
         if (id == KaguyaStage8Constants.BaseLibId)
         {
@@ -456,30 +436,9 @@ internal static class KaguyaNativeModLoop
 
     private static void Patch(Type type, string method, string prefix) =>
         Patches.Patch(AccessTools.Method(type, method)!, prefix: new HarmonyMethod(typeof(KaguyaNativeModLoop), prefix));
-    private static bool ExecutablePath(ref string __result) { __result = Path.Combine(SnapshotRoot, "kaguya-stage8.exe"); return false; }
-    private static bool NotDebug(ref bool __result) { __result = false; return false; }
-    private static bool CommandLine(ref string[] __result) { __result = []; return false; }
     private static bool RejectCopy() => throw new InvalidOperationException("Kaguya ModManager attempted forbidden save copy");
-    private static bool SkipGodotScriptLookup() => false;
     private static bool SkipKaguyaAudio() => false;
     private static bool SkipKaguyaAudioResult(ref Godot.AudioStreamPlayer? __result)
-    {
-        __result = null;
-        return false;
-    }
-    private static bool SkipSimplifyPath(string instance, ref string __result)
-    {
-        __result = instance;
-        return false;
-    }
-    private static bool KaguyaRandRange(double from, double to, ref double __result)
-    {
-        var rng = Program.CurrentPlayer?.RunState.Rng.Niche ?? throw new InvalidOperationException("Kaguya GD.RandRange requires native run RNG");
-        __result = rng.NextDouble(from, to);
-        return false;
-    }
-
-    private static bool HeadlessMainLoop(ref Godot.MainLoop? __result)
     {
         __result = null;
         return false;
@@ -729,17 +688,6 @@ internal static class KaguyaNativeModLoop
 
     private static string Required(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value && Directory.Exists(value)
         ? Path.GetFullPath(value) : throw new InvalidOperationException($"Missing Kaguya profile path: {name}");
-
-    private static bool UserDataDir(ref string __result)
-    {
-        var root = Environment.GetEnvironmentVariable("SIMULATORLAB_KAGUYA_OUTPUT");
-        if (string.IsNullOrWhiteSpace(root))
-            root = Path.Combine((string)AppContext.GetData("LabRoot")!, ".build", "runs", "kaguya-stage8-isolated");
-        var userData = Path.Combine(Path.GetFullPath(root), "kaguya-userdata");
-        Directory.CreateDirectory(userData);
-        __result = userData;
-        return false;
-    }
 
     private sealed class SnapshotFileIo(string snapshot) : IModManagerFileIo
     {

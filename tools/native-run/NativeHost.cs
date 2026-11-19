@@ -21,7 +21,6 @@ internal static class NativeHost
     internal static object? LastVictoriousRoom;
     internal static Action<string>? Observe;
     internal static object? IsolationEvidence;
-    static readonly Stopwatch Clock=Stopwatch.StartNew();
     private static Action<Exception>? unobservedFaultHandler;
     // Host-owned observations can retain a native room (and therefore Mod
     // model instances) after the run has reached a boundary.  Release these
@@ -33,6 +32,7 @@ internal static class NativeHost
         Observe = null;
         Faults.Clear();
         Seams.Clear();
+        HeadlessGodot.ReleaseForTeardown();
         if (unobservedFaultHandler is not null)
         {
             TaskHelper.UnobservedFault -= unobservedFaultHandler;
@@ -43,7 +43,9 @@ internal static class NativeHost
     internal static void Install()
     {
         GameBootstrap.ApplyGodotBypasses();
+        HeadlessGodot.Install(GameBootstrap.Harmony);
         GameBootstrap.SkipGodotNodeStaticConstructors();
+        GodotNativeTripwire.Install();
         Patch(typeof(RunManager),"WriteReplay",nameof(SkipReplay),[typeof(bool)]);
         Patch(typeof(SaveManager).Assembly.GetType("MegaCrit.Sts2.Core.Saves.Managers.ProgressSaveManager",true)!,"SaveProgress",nameof(SkipProgress),Type.EmptyTypes);
         Patch(typeof(PreloadManager),"LoadRoomEventAssets",nameof(Completed));
@@ -59,12 +61,8 @@ internal static class NativeHost
         Patch(typeof(MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet),"Clear",nameof(SkipHoverClear));
         PatchMethod(typeof(CombatManager).GetMethods(BindingFlags.Instance|BindingFlags.NonPublic)
             .Single(m=>m.Name=="EndCombatInternal" && m.GetParameters().Length==1),nameof(ObserveBattleVictory));
-        GameBootstrap.Harmony.Patch(typeof(Godot.Time).TypeInitializer!,prefix:new HarmonyMethod(typeof(NativeHost),nameof(SkipTimeInitializer)));
         // Only static input-name constants; native reward alternatives and their effects remain intact.
-        GameBootstrap.Harmony.Patch(typeof(MegaCrit.Sts2.Core.ControllerInput.MegaInput).TypeInitializer!,prefix:new HarmonyMethod(typeof(NativeHost),nameof(SkipTimeInitializer)));
-        Patch(typeof(Godot.Time),"GetTicksMsec",nameof(TicksMsec));
-        Patch(typeof(Godot.Time),"GetTicksUsec",nameof(TicksUsec));
-        Patch(typeof(Godot.Time),"GetUnixTimeFromSystem",nameof(UnixTime));
+        GameBootstrap.Harmony.Patch(typeof(MegaCrit.Sts2.Core.ControllerInput.MegaInput).TypeInitializer!,prefix:new HarmonyMethod(typeof(NativeHost),nameof(SkipStaticInitializer)));
         // Capture the original TaskHelper fault signal, before EventSynchronizer discards its faulted tasks.
         unobservedFaultHandler = ex=>Faults.Add(ex);
         TaskHelper.UnobservedFault += unobservedFaultHandler;
@@ -132,10 +130,7 @@ internal static class NativeHost
         Program.Observe("major-victory-condition",new{source="CombatManager.IsCombatEnding",ending=__result,noPendingLoss=true,livingPrimaryEnemies=__0.State.Enemies.Count(e=>e!=null&&e.IsAlive&&e.IsPrimaryEnemy),epoch=cursor.Epoch,index=cursor.Index});
     }
     private static void ObserveBattleVictory(){Program.CaptureSolverTerminal("Victory");LastVictoriousRoom=Program.BoundaryRoom;BattleVictories++;Observe?.Invoke("battle-victory-before-cleanup");}
-    private static bool SkipTimeInitializer()=>false;
-    private static bool TicksMsec(ref ulong __result){__result=(ulong)Clock.ElapsedMilliseconds;return false;}
-    private static bool TicksUsec(ref ulong __result){__result=(ulong)(Clock.ElapsedTicks*1_000_000L/Stopwatch.Frequency);return false;}
-    private static bool UnixTime(ref double __result){__result=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d;return false;}
+    private static bool SkipStaticInitializer()=>false;
     private static void ObserveRunEnded(bool __0){RunWon=__0;}
     private static void RejectUnimplementedChoice(){throw new NotSupportedException("N1 native sub-choice provider not implemented; automatic TestMode selection refused");}
     internal static void Ensure()

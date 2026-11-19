@@ -90,7 +90,10 @@ $snapshotManifestPath=if($canonicalProfile){Join-Path $lab ('local-mods/' + [str
 function Get-TextSha256([string]$Text) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant()
 }
-function Get-RunErrorCode([string]$Stop) {
+function Get-RunErrorCode([string]$Stop,[string]$ErrorText='') {
+    if ($Stop -eq 'RuntimeFailure' -and $ErrorText -match 'RUN-E-GODOT-NATIVE|GodotNativeUnavailableException') {
+        return 'RUN-E-GODOT-NATIVE'
+    }
     switch ($Stop) {
         'Unsupported' { return 'RUN-E-UNSUPPORTED' }
         'BudgetExceeded' { return 'RUN-E-BUDGET' }
@@ -194,7 +197,7 @@ function Write-NativeRunEvidenceManifest {
     $rngDigest=if($stateDigest){Get-TextSha256 "rng:$stateDigest"}else{$null}
     $kinds=Get-TraceKinds (Join-Path $out 'trace.jsonl')
     $lifecycleDigest=if($kinds.Count){Get-TextSha256 ($kinds -join "`n")}else{$null}
-    $errorCode=Get-RunErrorCode $stop
+    $errorCode=Get-RunErrorCode $stop $errorText
     $canonical=[ordered]@{
         schema='canonical-run-input/v1';targetGameVersion='0.111.0';gameCommit='41cef1ea'
         snapshotId=$SnapshotId;snapshotContentSha256=$SnapshotContentSha256.ToLowerInvariant()

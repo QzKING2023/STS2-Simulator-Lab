@@ -68,3 +68,41 @@ public sealed class NativeActionRejectedException(string message) : InvalidOpera
 public sealed class NativeRuntimeFailureException(string message) : InvalidOperationException(message);
 public sealed class NativeEnvironmentBlockedException(string message) : InvalidOperationException(message);
 public sealed class NativeStrategyStoppedException(string message) : InvalidOperationException(message);
+
+/// <summary>
+/// Raised by the headless host tripwire when code invokes a Godot native
+/// interop callback in an offline process without an initialized Godot engine.
+/// </summary>
+public sealed class GodotNativeUnavailableException(
+    string nativeMethod,
+    string message,
+    Exception? innerException = null) : InvalidOperationException(message, innerException)
+{
+    public string NativeMethod { get; } = nativeMethod;
+
+    /// <summary>
+    /// Unwraps <see cref="TypeInitializationException"/>,
+    /// <see cref="System.Reflection.TargetInvocationException"/>, and
+    /// <see cref="AggregateException"/> wrappers to locate the originating
+    /// <see cref="GodotNativeUnavailableException"/>, if any.
+    /// </summary>
+    public static GodotNativeUnavailableException? Find(Exception? exception)
+    {
+        if (exception is null) return null;
+        var pending = new Queue<Exception>();
+        var visited = new HashSet<Exception>(ReferenceEqualityComparer.Instance);
+        pending.Enqueue(exception);
+        while (pending.Count > 0)
+        {
+            var current = pending.Dequeue();
+            if (!visited.Add(current)) continue;
+            if (current is GodotNativeUnavailableException found) return found;
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions) pending.Enqueue(inner);
+            }
+            if (current.InnerException is not null) pending.Enqueue(current.InnerException);
+        }
+        return null;
+    }
+}

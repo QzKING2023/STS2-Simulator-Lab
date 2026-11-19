@@ -486,7 +486,7 @@ if (Test-Path -LiteralPath $releasePath -PathType Leaf) {
     $releaseMainAssemblyHash = if ($null -ne $release.main_assembly_hash) { [int64]$release.main_assembly_hash } else { 0 }
 }
 
-$sharedNames = @('GameBootstrap.cs', 'MemorySaveStore.cs', 'MainLoopContext.cs', 'OfflineLocalization.cs')
+$sharedNames = @('MemorySaveStore.cs', 'MainLoopContext.cs', 'OfflineLocalization.cs')
 $sharedPaths = @($sharedNames | ForEach-Object { Join-Path $hostRoot $_ })
 $licensePath = [IO.Path]::GetFullPath((Join-Path $hostRoot '../../../LICENSE'))
 $coreProjectPath = Join-Path $labRoot 'src/SimulatorLab.Core/SimulatorLab.Core.csproj'
