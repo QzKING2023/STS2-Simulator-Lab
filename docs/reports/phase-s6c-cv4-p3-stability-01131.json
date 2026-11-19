@@ -1,0 +1,25 @@
+{
+  "schema": "cv4-s6c-stability/v1",
+  "stage": "S6C",
+  "ticket": "CV-4",
+  "classification": "RUNTIME_FAILURE",
+  "stableCode": "RUN-E-PROCESS",
+  "modId": "P3MakotoMod",
+  "modVersion": "1.0.5",
+  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+  "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+  "seed": "CV4_P3_S6C_01",
+  "runs": {
+    "primary": { "path": ".build/runs/cv4-s6c-primary-20261119/run-manifest.json", "rawExit": -1073741819, "stop": "ProcessCrashed" },
+    "repeat": { "path": ".build/runs/cv4-s6c-repeat-20261119/run-manifest.json", "rawExit": -1073741819, "stop": "ProcessCrashed" },
+    "replay": { "path": ".build/runs/cv4-s6c-replay-20261119/run-manifest.json", "rawExit": -1073741819, "stop": "ProcessCrashed" },
+    "failure": { "path": ".build/runs/cv4-s6c-failure-20261119/run-manifest.json", "rawExit": -1073741819, "stop": "ProcessCrashed" }
+  },
+  "stability": "PASS",
+  "sameFailureAcrossPaths": true,
+  "falseTerminal": false,
+  "flowGate": "UNSUPPORTED",
+  "contentGate": "UNSUPPORTED",
+  "foundationGate": "PARTIAL",
+  "nextScope": "Resolve BaseLibCompatibilityHelper fixture closure and RitsuLib Godot.FileAccess native crash before rerunning CV-4."
+}

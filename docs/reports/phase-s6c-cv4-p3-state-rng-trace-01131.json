@@ -1,0 +1,22 @@
+{
+  "schema": "cv4-s6c-state-rng-trace-lineage/v1",
+  "stage": "S6C",
+  "modId": "P3MakotoMod",
+  "seed": "CV4_P3_S6C_01",
+  "primary": ".build/runs/cv4-s6c-primary-20261119/run-manifest.json",
+  "repeat": ".build/runs/cv4-s6c-repeat-20261119/run-manifest.json",
+  "replay": ".build/runs/cv4-s6c-replay-20261119/run-manifest.json",
+  "failure": ".build/runs/cv4-s6c-failure-20261119/run-manifest.json",
+  "state": { "status": "UNSUPPORTED", "digest": null, "reason": "native process crashed before a run state existed" },
+  "rng": { "status": "UNSUPPORTED", "digest": null, "reason": "no player, run, or event RNG stream was initialized" },
+  "trace": { "status": "RUNTIME_FAILURE", "digest": null, "reason": "trace header existed, but trace.jsonl remained empty and no terminal event was emitted" },
+  "lineage": {
+    "status": "PASS",
+    "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+    "buildManifest": ".build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json",
+    "preflight": ".build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json",
+    "resolution": ".build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json",
+    "runtimeEvidenceId": "native-game-full-run-01131-current-workshop",
+    "inputDigestsAgree": true
+  }
+}

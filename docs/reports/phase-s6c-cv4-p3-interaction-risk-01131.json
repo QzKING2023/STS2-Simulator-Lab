@@ -1,0 +1,15 @@
+{
+  "schema": "cv4-s6c-interaction-risk/v1",
+  "stage": "S6C",
+  "modId": "P3MakotoMod",
+  "risks": [
+    { "contract": "RitsuLib registration and initializer ordering", "normal": "RUNTIME_FAILURE", "boundary": "initializer enters Godot.FileAccess static constructor and crashes", "status": "RUNTIME_FAILURE" },
+    { "contract": "role identity and initial state", "normal": "UNSUPPORTED", "boundary": "role selection never reached", "status": "UNSUPPORTED" },
+    { "contract": "card/power/relic registration", "normal": "UNSUPPORTED", "boundary": "ModelDb completion never observed", "status": "UNSUPPORTED" },
+    { "contract": "first combat action and targeting", "normal": "UNSUPPORTED", "boundary": "combat room never entered", "status": "UNSUPPORTED" },
+    { "contract": "reward generation and selection", "normal": "UNSUPPORTED", "boundary": "battle victory never observed", "status": "UNSUPPORTED" },
+    { "contract": "cross-room persistence", "normal": "UNSUPPORTED", "boundary": "leave-combat never reached", "status": "UNSUPPORTED" },
+    { "contract": "cleanup and collectible load context", "normal": "RUNTIME_FAILURE", "boundary": "native process terminated before cleanup", "status": "RUNTIME_FAILURE" },
+    { "contract": "visible-policy information boundary", "normal": "UNSUPPORTED", "boundary": "no execution probe completed", "status": "UNSUPPORTED" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "cv4-s6c-lifecycle-matrix/v1",
+  "stage": "S6C",
+  "modId": "P3MakotoMod",
+  "canonicalProfileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+  "canonicalProfileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+  "seed": "CV4_P3_S6C_01",
+  "checkpoints": [
+    { "checkpoint": "registration", "status": "RUNTIME_FAILURE", "evidence": "RitsuLib initializer crash before ModelDb completion" },
+    { "checkpoint": "role-selection", "status": "UNSUPPORTED", "evidence": "no character identity emitted" },
+    { "checkpoint": "initialization", "status": "RUNTIME_FAILURE", "evidence": "Godot.FileAccess static constructor access violation" },
+    { "checkpoint": "first-battle-entry", "status": "UNSUPPORTED", "evidence": "combat room unreachable" },
+    { "checkpoint": "first-battle-effect", "status": "UNSUPPORTED", "evidence": "native action unreachable" },
+    { "checkpoint": "reward-boundary", "status": "UNSUPPORTED", "evidence": "battle victory unreachable" },
+    { "checkpoint": "leave-combat", "status": "UNSUPPORTED", "evidence": "combat lifecycle unreachable" },
+    { "checkpoint": "teardown", "status": "RUNTIME_FAILURE", "evidence": "process crashed before teardown" }
+  ],
+  "evidencePolicy": "Execution probes may use internal state, but no probe reached a lifecycle callback in this cohort. Visible-policy compatibility is therefore separate and unsupported."
+}
