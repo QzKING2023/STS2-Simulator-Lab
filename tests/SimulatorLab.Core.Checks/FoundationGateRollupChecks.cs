@@ -6,6 +6,8 @@ public static class FoundationGateRollupChecks
 {
     public static void Run(Action<string, bool> check)
     {
+        // This rollup validates the retained S0/S5 evidence package. Current
+        // S1 evidence uses the profile-bound S6 reports instead.
         var profile = CanonicalInputProfileV1.FromJson(File.ReadAllText("docs/reports/phase0-canonical-input-profile-01131-current.json"));
         var capabilities = new[]
         {

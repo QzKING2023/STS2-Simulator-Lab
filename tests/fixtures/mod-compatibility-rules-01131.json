@@ -1,8 +1,8 @@
 {
   "schema": "mod-compatibility-rules/v1",
-  "tableDigest": "d611a80898ab5e9fdc95a12704e58b607fd2eacc66a140d42173a9b4f87005a1",
-  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113",
-  "profileDigest": "bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a",
+  "tableDigest": "7c88af79d8d6ac5f22ef906de6ecb2f7bfdbb33ed7eed2a8ca950f254de381b2",
+  "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+  "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
   "sourceGameVersion": "0.111.0",
   "targetGameVersion": "0.113.1",
   "rules": [

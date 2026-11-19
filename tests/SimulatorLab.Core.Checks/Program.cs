@@ -324,50 +324,52 @@ Check("real profile foundation closure has no missing dependencies", realFoundat
 Check("real profile reports RitsuLib exact variant gap", realFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion && d.Message.Contains("0.113.1", StringComparison.Ordinal)));
 Check("real profile reports RandomForeseer exact variant gap", realFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion && d.Message.Contains("0.113.1", StringComparison.Ordinal)));
 Check("real profile does not promote unsupported exact variants", !realFoundationResolution.IsSuccess && realFoundationResolution.SelectedVariants.All(v => v.TargetGameVersion == realProfile.TargetGameVersion));
-var currentProfilePath = Path.Combine("docs", "reports", "phase0-canonical-input-profile-01131-current.json");
-var currentProfile = CanonicalInputProfileV1.FromJson(File.ReadAllText(currentProfilePath));
+var historicalProfilePath = Path.Combine("docs", "reports", "phase0-canonical-input-profile-01131-current.json");
+var historicalProfile = CanonicalInputProfileV1.FromJson(File.ReadAllText(historicalProfilePath));
 var s1ProfilePath = Path.Combine("docs", "reports", "phase1-canonical-input-profile-01131-s1.json");
 var s1Profile = CanonicalInputProfileV1.FromJson(File.ReadAllText(s1ProfilePath));
+var activeProfile = s1Profile;
+Check("S0 and S1 profiles retain distinct lineage", historicalProfile.Validate().Count == 0 && activeProfile.Validate().Count == 0 && historicalProfile.ProfileId != activeProfile.ProfileId && historicalProfile.ProfileDigest != activeProfile.ProfileDigest);
 Check("S1 profile carries family/data/adapter lineage", s1Profile.Validate().Count == 0 && s1Profile.RuntimeFamilyId == "sts2-0.113.x" && s1Profile.DataProfileId == "sts2-data-0.113.1" && s1Profile.AdapterVersion == "native-run/0.113.x");
-var currentSnapshotRoot = Path.Combine("local-mods", currentProfile.SnapshotId);
+var currentSnapshotRoot = Path.Combine("local-mods", activeProfile.SnapshotId);
 var currentSnapshotManifest = currentSnapshotRoot + ".manifest.json";
-var currentCatalog = ModCatalogParser.Parse(currentSnapshotRoot, currentSnapshotManifest, currentProfile);
-Check("current 0.113.1 profile validates", currentProfile.Validate().Count == 0 && currentCatalog.Errors.Count == 0 && currentCatalog.Manifests.Any(m => m.ModId == "P3MakotoMod"));
-Check("current catalog digest lineage is profile-bound", currentCatalog.ProfileId == currentProfile.ProfileId && currentCatalog.ProfileDigest == currentProfile.ProfileDigest && currentCatalog.Validate(currentProfile).Count == 0);
-var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), currentProfile);
+var currentCatalog = ModCatalogParser.Parse(currentSnapshotRoot, currentSnapshotManifest, activeProfile);
+Check("current 0.113.1 profile validates", activeProfile.Validate().Count == 0 && currentCatalog.Errors.Count == 0 && currentCatalog.Manifests.Any(m => m.ModId == "P3MakotoMod"));
+Check("current catalog digest lineage is profile-bound", currentCatalog.ProfileId == activeProfile.ProfileId && currentCatalog.ProfileDigest == activeProfile.ProfileDigest && currentCatalog.Validate(activeProfile).Count == 0);
+var currentFoundationResolution = DependencyResolver.Resolve(currentCatalog, realFoundationIds.Append("P3MakotoMod"), activeProfile);
 Check("current profile closure includes P3MakotoMod without missing dependencies", currentFoundationResolution.DependencyClosure.Contains("P3MakotoMod") && currentFoundationResolution.Diagnostics.All(d => d.Code != ModCatalogErrorCode.DependencyMissing));
 Check("current profile keeps exact variant gaps explicit", currentFoundationResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && currentFoundationResolution.Diagnostics.Any(d => d.ModId == "RandomForeseer" && d.Code == ModCatalogErrorCode.UnsupportedVersion));
-var profileClosureResolution = DependencyResolver.Resolve(currentCatalog, currentProfile);
-Check("profile closure resolver rejects unsupported exact variants without fallback", profileClosureResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && profileClosureResolution.SelectedVariants.All(v => v.TargetGameVersion == currentProfile.TargetGameVersion));
-var p3StaticIntake = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, currentProfile);
-var p3StaticIntakeRepeat = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, currentProfile);
+var profileClosureResolution = DependencyResolver.Resolve(currentCatalog, activeProfile);
+Check("profile closure resolver rejects unsupported exact variants without fallback", profileClosureResolution.Diagnostics.Any(d => d.ModId == "STS2-RitsuLib" && d.Code == ModCatalogErrorCode.UnsupportedVersion) && profileClosureResolution.SelectedVariants.All(v => v.TargetGameVersion == activeProfile.TargetGameVersion));
+var p3StaticIntake = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, activeProfile);
+var p3StaticIntakeRepeat = P3MakotoStaticIntake.Build(currentSnapshotRoot, currentSnapshotManifest, activeProfile);
 using var p3FixtureDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine("tests", "fixtures", "p3-intake", "p3-makoto-static-intake.json")));
 var p3Fixture = p3FixtureDocument.RootElement;
 var p3ExpectedIssues = p3Fixture.GetProperty("expectedStableIssues").EnumerateArray().Select(x => x.GetString()!).ToArray();
-Check("P3 static intake binds the current profile and fixture Mod", p3StaticIntake.ModId == p3Fixture.GetProperty("modId").GetString() && p3StaticIntake.ModVersion == p3Fixture.GetProperty("modVersion").GetString() && p3StaticIntake.ProfileId == currentProfile.ProfileId && p3StaticIntake.ProfileDigest == currentProfile.ProfileDigest);
+Check("P3 static intake binds the current profile and fixture Mod", p3StaticIntake.ModId == p3Fixture.GetProperty("modId").GetString() && p3StaticIntake.ModVersion == p3Fixture.GetProperty("modVersion").GetString() && p3StaticIntake.ProfileId == activeProfile.ProfileId && p3StaticIntake.ProfileDigest == activeProfile.ProfileDigest);
 Check("P3 static intake discovers deterministic content identities", p3StaticIntake.ContentUnits.Count == 867 && p3StaticIntake.ContentUnits.Select(x => x.ContentUnitId).Distinct(StringComparer.Ordinal).Count() == 867 && p3StaticIntake.ContentUnits.Select(x => x.ContentUnitId).SequenceEqual(p3StaticIntake.ContentUnits.Select(x => x.ContentUnitId).OrderBy(x => x, StringComparer.Ordinal)));
 Check("P3 static intake discovers deterministic PCK resource paths", p3StaticIntake.PckResourcePaths.Count == 3855 && p3StaticIntake.PckResourcePaths.SequenceEqual(p3StaticIntake.PckResourcePaths.OrderBy(x => x, StringComparer.Ordinal)));
 Check("P3 static intake preserves fixture unsupported stops", p3StaticIntake.Outcome.ToString() == p3Fixture.GetProperty("expectedOutcome").GetString() && p3StaticIntake.Issues.Select(x => x.StableCode).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(p3ExpectedIssues.OrderBy(x => x, StringComparer.Ordinal)) && !p3StaticIntake.SourceVersionEvidence.IsKnown);
 Check("P3 static intake honors all fixture boundary fields", p3StaticIntake.DependencyClosure.Contains(p3Fixture.GetProperty("expectedDependency").GetString()!, StringComparer.Ordinal) && p3Fixture.GetProperty("staticDiscoveryRequired").GetBoolean() && !p3StaticIntake.SatisfiesFlowGate && !p3StaticIntake.SatisfiesContentGate && !p3Fixture.GetProperty("flowGate").GetBoolean() && !p3Fixture.GetProperty("contentGate").GetBoolean() && p3StaticIntake.ContentUnits.All(x => x.LifecycleStatus == "Unrun"));
-Check("P3 static intake validates and repeats deterministically", p3StaticIntake.Validate(currentProfile).Count == 0 && p3StaticIntake.ReportDigest == p3StaticIntakeRepeat.ReportDigest && p3StaticIntake.ContentUnits.Count == p3StaticIntakeRepeat.ContentUnits.Count);
-Check("assembly profile target pins canonical 0.113.1 build", AssemblyProfileTargetV1.Validate(currentProfile).Count == 0);
+Check("P3 static intake validates and repeats deterministically", p3StaticIntake.Validate(activeProfile).Count == 0 && p3StaticIntake.ReportDigest == p3StaticIntakeRepeat.ReportDigest && p3StaticIntake.ContentUnits.Count == p3StaticIntakeRepeat.ContentUnits.Count);
+Check("assembly profile target pins canonical 0.113.1 build", AssemblyProfileTargetV1.Validate(activeProfile).Count == 0);
 var assemblyRules = ModCompatibilityRuleSetV1.FromJson(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json"))).WithComputedDigest();
-Check("assembly rule set validates source/target pair deterministically", assemblyRules.Validate(currentProfile).Count == 0 && assemblyRules.Rules.Count == 2 && assemblyRules.RuleSetDigest == assemblyRules.Normalize().WithComputedDigest().RuleSetDigest);
+Check("assembly rule set validates source/target pair deterministically", assemblyRules.Validate(activeProfile).Count == 0 && assemblyRules.Rules.Count == 2 && assemblyRules.RuleSetDigest == assemblyRules.Normalize().WithComputedDigest().RuleSetDigest);
 var rejectsRulePair = false;
-try { ModCompatibilityRuleSetV1.Load(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json")), new AssemblyVersionPairV1("0.110.0", currentProfile.TargetGameVersion), currentProfile); }
+try { ModCompatibilityRuleSetV1.Load(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json")), new AssemblyVersionPairV1("0.110.0", activeProfile.TargetGameVersion), activeProfile); }
 catch (InvalidDataException) { rejectsRulePair = true; }
 Check("assembly rule loader rejects a mismatched pair", rejectsRulePair);
-var compatibilityTable = ModCompatibilityRuleTableV1.Load(File.ReadAllText(Path.Combine("tests", "fixtures", "mod-compatibility-rules-01131.json")), currentProfile);
-Check("compatibility rule table covers all required rule kinds", compatibilityTable.Validate(currentProfile).Count == 0 && compatibilityTable.Rules.Select(x => x.Kind).Distinct().Count() == 7);
+var compatibilityTable = ModCompatibilityRuleTableV1.Load(File.ReadAllText(Path.Combine("tests", "fixtures", "mod-compatibility-rules-01131.json")), activeProfile);
+Check("compatibility rule table covers all required rule kinds", compatibilityTable.Validate(activeProfile).Count == 0 && compatibilityTable.Rules.Select(x => x.Kind).Distinct().Count() == 7);
 Check("compatibility rule table round-trip is deterministic", ModCompatibilityRuleTableV1.FromJson(compatibilityTable.ToJson()).ToJson() == compatibilityTable.ToJson());
 
 var foundationEvidence = new FoundationSmokeEvidenceV1
 {
-    ProfileId = currentProfile.ProfileId,
-    ProfileDigest = currentProfile.ProfileDigest,
-    TargetGameVersion = currentProfile.TargetGameVersion,
-    GameCommit = currentProfile.GameCommit,
-    MainAssemblyHash = currentProfile.MainAssemblyHash,
+    ProfileId = activeProfile.ProfileId,
+    ProfileDigest = activeProfile.ProfileDigest,
+    TargetGameVersion = activeProfile.TargetGameVersion,
+    GameCommit = activeProfile.GameCommit,
+    MainAssemblyHash = activeProfile.MainAssemblyHash,
     ModId = "BaseLib",
     TargetAssembly = "BaseLib",
     DependencyClosure = ["BaseLib"],
@@ -379,13 +381,13 @@ var foundationEvidence = new FoundationSmokeEvidenceV1
     EvidencePath = ".build/runs/phase4-foundation/base-lib/foundation-fixture.json",
     InputDigest = new string('a', 64),
 }.WithComputedDigest();
-Check("foundation smoke evidence validates canonical seam", foundationEvidence.Validate(currentProfile).Count == 0);
+Check("foundation smoke evidence validates canonical seam", foundationEvidence.Validate(activeProfile).Count == 0);
 Check("foundation smoke evidence round-trip is deterministic", FoundationSmokeEvidenceV1.FromJson(foundationEvidence.ToJson()).ToJson() == foundationEvidence.ToJson());
-Check("foundation smoke evidence rejects missing ownership", foundationEvidence with { AssemblyOwnership = [] } is var missingOwnership && missingOwnership.Validate(currentProfile).Any(x => x.Contains("ownership", StringComparison.OrdinalIgnoreCase)));
+Check("foundation smoke evidence rejects missing ownership", foundationEvidence with { AssemblyOwnership = [] } is var missingOwnership && missingOwnership.Validate(activeProfile).Any(x => x.Contains("ownership", StringComparison.OrdinalIgnoreCase)));
 Check("foundation smoke evidence rejects ownership that misses the target assembly", (foundationEvidence with
 {
     AssemblyOwnership = [new FoundationAssemblyOwnershipV1("Other", "OtherMod", "default", "snapshot/other.dll")],
-}).WithComputedDigest().Validate(currentProfile).Any(x => x.Contains("target assembly", StringComparison.OrdinalIgnoreCase)));
+}).WithComputedDigest().Validate(activeProfile).Any(x => x.Contains("target assembly", StringComparison.OrdinalIgnoreCase)));
 var unsupportedFoundation = foundationEvidence with
 {
     Status = FoundationSmokeStatus.Unsupported,
@@ -394,16 +396,16 @@ var unsupportedFoundation = foundationEvidence with
     FollowUpScope = "capture exact 0.113.1 compatibility variant",
 };
 unsupportedFoundation = unsupportedFoundation.WithComputedDigest();
-Check("non-pass foundation status carries reproducible stop", unsupportedFoundation.Validate(currentProfile).Count == 0);
-Check("non-pass foundation status rejects missing stop evidence", (unsupportedFoundation with { EvidencePath = "" }).Validate(currentProfile).Any(x => x.Contains("evidence path", StringComparison.OrdinalIgnoreCase)));
+Check("non-pass foundation status carries reproducible stop", unsupportedFoundation.Validate(activeProfile).Count == 0);
+Check("non-pass foundation status rejects missing stop evidence", (unsupportedFoundation with { EvidencePath = "" }).Validate(activeProfile).Any(x => x.Contains("evidence path", StringComparison.OrdinalIgnoreCase)));
 
 var cacheRoot = Path.Combine(Path.GetTempPath(), "simulatorlab-stage3-" + Guid.NewGuid().ToString("N"));
 var cacheSourcePath = Path.GetFullPath(Path.Combine("tests", "fixtures", "stage3-cache", "harmless-api-drift.source"));
 var sourceBefore = File.ReadAllBytes(cacheSourcePath);
 var cacheRequest = new RepairedCopyRequestV1
 {
-    ProfileId = currentProfile.ProfileId,
-    ProfileDigest = currentProfile.ProfileDigest,
+    ProfileId = activeProfile.ProfileId,
+    ProfileDigest = activeProfile.ProfileDigest,
     ModId = "fixture-harmless-api-drift",
     SourcePath = cacheSourcePath,
     SourceLabel = "tests/fixtures/stage3-cache/harmless-api-drift.source",
@@ -412,15 +414,15 @@ var cacheRequest = new RepairedCopyRequestV1
 using var harmlessFixtureDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-cache", "harmless-api-drift.json")));
 var harmlessFixture = harmlessFixtureDocument.RootElement;
 var harmlessRule = new ModCompatibilityRuleV1(
-    harmlessFixture.GetProperty("ruleId").GetString()!, "0.111.0", currentProfile.TargetGameVersion,
+    harmlessFixture.GetProperty("ruleId").GetString()!, "0.111.0", activeProfile.TargetGameVersion,
     ModCompatibilityIssueKindV1.RenamedApi,
     harmlessFixture.GetProperty("sourceToken").GetString()!, harmlessFixture.GetProperty("targetToken").GetString()!);
 var harmlessRepair = ModCompatibilityRuleExecutorV1.ApplyUtf8Fixture(sourceBefore, harmlessRule);
 Check("harmless API drift executor applies the fixture rename", harmlessRepair.IsSuccess && Encoding.UTF8.GetString(harmlessRepair.RepairedBytes!) == "new.api.member\n");
 var cache = new RepairedCopyCacheV1(cacheRoot);
-var cacheFirst = cache.Materialize(currentProfile, cacheRequest, bytes => ModCompatibilityRuleExecutorV1.ApplyUtf8Fixture(bytes, harmlessRule).RepairedBytes ?? throw new InvalidOperationException("fixture rule was not applied"));
-var cacheReplay = cache.Materialize(currentProfile, cacheRequest, _ => throw new InvalidOperationException("cache replay must not invoke repair"));
-var cacheLabelMismatch = cache.Materialize(currentProfile, cacheRequest with { SourceLabel = "changed-label" }, _ => throw new InvalidOperationException("mismatched cache must not invoke repair"));
+var cacheFirst = cache.Materialize(activeProfile, cacheRequest, bytes => ModCompatibilityRuleExecutorV1.ApplyUtf8Fixture(bytes, harmlessRule).RepairedBytes ?? throw new InvalidOperationException("fixture rule was not applied"));
+var cacheReplay = cache.Materialize(activeProfile, cacheRequest, _ => throw new InvalidOperationException("cache replay must not invoke repair"));
+var cacheLabelMismatch = cache.Materialize(activeProfile, cacheRequest with { SourceLabel = "changed-label" }, _ => throw new InvalidOperationException("mismatched cache must not invoke repair"));
 var sourceAfter = File.ReadAllBytes(cacheSourcePath);
 var repairedPath = cacheFirst.Artifact is null ? "" : Path.Combine(cacheRoot, cacheFirst.Artifact.RepairedRelativePath.Replace('/', Path.DirectorySeparatorChar));
 Check("harmless API drift writes a repaired copy with source/repaired digests", cacheFirst.IsSuccess && cacheFirst.Artifact!.Validate().Count == 0 && cacheFirst.Artifact.SourceAssemblySha256 != cacheFirst.Artifact.RepairedAssemblySha256 && File.Exists(repairedPath));
@@ -446,8 +448,8 @@ foreach (var unsupportedPath in Directory.GetFiles(Path.Combine("tests", "fixtur
         FollowUpScope: unsupportedRoot.GetProperty("followUpScope").GetString()!);
     var unsupported = new ModCompatibilityPreflightV1
     {
-        ProfileId = currentProfile.ProfileId,
-        ProfileDigest = currentProfile.ProfileDigest,
+        ProfileId = activeProfile.ProfileId,
+        ProfileDigest = activeProfile.ProfileDigest,
         ModId = $"fixture-{fixtureId}",
         ModVersion = "0.1.0",
         SourceAssemblySha256 = new string('f', 64),
@@ -455,7 +457,7 @@ foreach (var unsupportedPath in Directory.GetFiles(Path.Combine("tests", "fixtur
         Issues = [issue],
         OriginalBytesPreserved = true,
     }.WithComputedDigest();
-    Check($"unsupported fixture {fixtureId} has stable stop evidence", unsupported.Validate(currentProfile).Count == 0 && !unsupported.IsLoadable && !unsupported.SatisfiesFlowGate && !unsupported.SatisfiesContentGate && unsupported.Issues.Single().StableCode.StartsWith("PREFLIGHT-", StringComparison.Ordinal));
+    Check($"unsupported fixture {fixtureId} has stable stop evidence", unsupported.Validate(activeProfile).Count == 0 && !unsupported.IsLoadable && !unsupported.SatisfiesFlowGate && !unsupported.SatisfiesContentGate && unsupported.Issues.Single().StableCode.StartsWith("PREFLIGHT-", StringComparison.Ordinal));
 }
 var mismatchedRun = realProfileRun with { TargetGameVersion = "0.113.0" };
 Check("canonical input target mismatch is rejected", mismatchedRun.Validate(realProfile).Any(x => x.Contains("target game version", StringComparison.OrdinalIgnoreCase)));
@@ -495,8 +497,8 @@ var watcherAssemblyDigest = watcherManifest.PackageFiles
     .FirstOrDefault(x => x.Length == 64 && x.All(Uri.IsHexDigit)) ?? "";
 var catalogBoundPreflight = preflight with
 {
-    ProfileId = currentProfile.ProfileId,
-    ProfileDigest = currentProfile.ProfileDigest,
+    ProfileId = activeProfile.ProfileId,
+    ProfileDigest = activeProfile.ProfileDigest,
     ModId = watcherManifest.ModId,
     ModVersion = watcherManifest.Version,
     SourceAssemblySha256 = watcherAssemblyDigest,
@@ -506,9 +508,9 @@ var catalogBoundPreflight = preflight with
     ReportDigest = "",
 };
 catalogBoundPreflight = catalogBoundPreflight.WithComputedDigest();
-Check("compatibility preflight binds catalog source digest", watcherAssemblyDigest.Length == 64 && catalogBoundPreflight.ValidateAgainstCatalog(currentCatalog, currentProfile).Count == 0);
+Check("compatibility preflight binds catalog source digest", watcherAssemblyDigest.Length == 64 && catalogBoundPreflight.ValidateAgainstCatalog(currentCatalog, activeProfile).Count == 0);
 var catalogSourceDrift = catalogBoundPreflight with { SourceAssemblySha256 = new string('f', 64) };
-Check("compatibility preflight rejects catalog source drift", catalogSourceDrift.ValidateAgainstCatalog(currentCatalog, currentProfile).Any(x => x.Contains("source assembly digest", StringComparison.OrdinalIgnoreCase)));
+Check("compatibility preflight rejects catalog source drift", catalogSourceDrift.ValidateAgainstCatalog(currentCatalog, activeProfile).Any(x => x.Contains("source assembly digest", StringComparison.OrdinalIgnoreCase)));
 var measurement = new RunMeasurementV1
 {
     Provenance = new RunMeasurementProvenanceV1

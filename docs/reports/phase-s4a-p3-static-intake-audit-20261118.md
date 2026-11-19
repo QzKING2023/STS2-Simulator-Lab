@@ -74,6 +74,7 @@ The profile-bound S4A static intake seam [`P3MakotoStaticIntake.cs`](../../src/S
 - Static intake contract: [`src/SimulatorLab.Core/Mods/P3MakotoStaticIntake.cs`](../../src/SimulatorLab.Core/Mods/P3MakotoStaticIntake.cs)
 - P3 worker input: [`.build/mod-worker-input-01131-p3.json`](../../.build/mod-worker-input-01131-p3.json)
 - Affected worker stop: [`.build/runs/stage2-worker-01131-c0d6948507a84050913750449c4310fa/run-manifest.json`](../../.build/runs/stage2-worker-01131-c0d6948507a84050913750449c4310fa/run-manifest.json)
+- Current S6A profile-bound stop: [`phase-s6a-p3-native-bootstrap-01131.md`](phase-s6a-p3-native-bootstrap-01131.md)
 - Prior catalog/routing audit: [`phase-s3b-catalog-s3a-s3c-audit-20261118.md`](phase-s3b-catalog-s3a-s3c-audit-20261118.md)
 
 The affected worker recorded `status=failed`, `coreLoadedModAssembly=false`, `modRegistrationCount=0`, `harmonyPatchCount=0`, `assemblyLoadContextUnloaded=true`, and `UnsupportedVersion / MOD-W003` before assembly load. It is valid stop evidence, not static content success.

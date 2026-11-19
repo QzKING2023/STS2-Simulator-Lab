@@ -82,8 +82,8 @@ public static class MinionStage5Checks
         };
         var evidence = new MinionStage5Evidence
         {
-            ProfileId = MinionStage5Constants.ProfileId,
-            ProfileDigest = MinionStage5Constants.ProfileDigest,
+            ProfileId = "s5c-check-profile",
+            ProfileDigest = new string('a', 64),
             TargetGameVersion = MinionStage5Constants.TargetGameVersion,
             GameCommit = MinionStage5Constants.GameCommit,
             MainAssemblyHash = MinionStage5Constants.MainAssemblyHash,

@@ -16,8 +16,6 @@ public static class MinionStage5Constants
     public const string TargetGameVersion = "0.113.1";
     public const string GameCommit = "d09d48e5";
     public const long MainAssemblyHash = 358281912;
-    public const string ProfileId = "sts2-0.113.1-workshop-snapshot-20261116-135113";
-    public const string ProfileDigest = "bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a";
     public const string SnapshotId = "workshop-snapshot-20261116-135113";
     public const string SnapshotContentSha256 = "9d92b9f0586bb08f20d37e8c7edb6246c13d0c592254067d5760dc564aedbec2";
     public const string SnapshotManifestSha256 = "5ad41846cbaef7691a06fe16e8462aeb29d7ec0a591023f99971e9145d447e65";
@@ -166,18 +164,20 @@ public sealed record MinionStage5Evidence
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Minion stage 5 evidence schema is unsupported.");
-        if (ProfileId != MinionStage5Constants.ProfileId || !Sha256(ProfileDigest)) errors.Add("Minion stage 5 profile identity is incomplete.");
-        if (TargetGameVersion != MinionStage5Constants.TargetGameVersion || GameCommit != MinionStage5Constants.GameCommit || MainAssemblyHash != MinionStage5Constants.MainAssemblyHash)
-            errors.Add("Minion stage 5 game identity does not match the active 0.113.1 profile.");
-        if (SnapshotId != MinionStage5Constants.SnapshotId || !Sha256(SnapshotContentSha256) || !Sha256(SnapshotManifestSha256))
+        if (string.IsNullOrWhiteSpace(ProfileId) || !Sha256(ProfileDigest)) errors.Add("Minion stage 5 profile identity is incomplete.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion) || string.IsNullOrWhiteSpace(GameCommit) || MainAssemblyHash <= 0)
+            errors.Add("Minion stage 5 game identity is incomplete.");
+        if (string.IsNullOrWhiteSpace(SnapshotId) || !Sha256(SnapshotContentSha256) || !Sha256(SnapshotManifestSha256))
             errors.Add("Minion stage 5 snapshot identity is incomplete.");
-        if (SnapshotContentSha256 != MinionStage5Constants.SnapshotContentSha256 || SnapshotManifestSha256 != MinionStage5Constants.SnapshotManifestSha256)
-            errors.Add("Minion stage 5 snapshot identity does not match the active profile.");
+        if (profile is null && (TargetGameVersion != MinionStage5Constants.TargetGameVersion || GameCommit != MinionStage5Constants.GameCommit || MainAssemblyHash != MinionStage5Constants.MainAssemblyHash ||
+            SnapshotId != MinionStage5Constants.SnapshotId || SnapshotContentSha256 != MinionStage5Constants.SnapshotContentSha256 || SnapshotManifestSha256 != MinionStage5Constants.SnapshotManifestSha256))
+            errors.Add("Minion stage 5 snapshot or game identity does not match the legacy profile.");
         if (ModId != MinionStage5Constants.ModId || WorkshopId != MinionStage5Constants.WorkshopId || ModVersion != MinionStage5Constants.Version)
             errors.Add("MinionLib identity does not match the active snapshot.");
         if (string.IsNullOrWhiteSpace(Seed) || string.IsNullOrWhiteSpace(EvidencePath) || string.IsNullOrWhiteSpace(ReproductionInput))
             errors.Add("Minion stage 5 evidence path, reproduction input, and seed are required.");
-        if (Collector != MinionStage5Constants.Collector) errors.Add("Minion stage 5 collector identity is not canonical.");
+        if (string.IsNullOrWhiteSpace(Collector)) errors.Add("Minion stage 5 collector identity is missing.");
+        if (profile is null && Collector != MinionStage5Constants.Collector) errors.Add("Minion stage 5 collector identity is not canonical for the legacy profile.");
         if (!Sha256(EvidenceDigest) || !string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase))
             errors.Add("Minion stage 5 evidence digest does not match its content.");
         if (!FailureDenominator.IsBalanced || FailureDenominator.Total != Capabilities.Count)
@@ -191,6 +191,7 @@ public sealed record MinionStage5Evidence
             if (ProfileId != profile.ProfileId || !string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("Minion stage 5 profile lineage does not match canonical profile.");
             if (TargetGameVersion != profile.TargetGameVersion || GameCommit != profile.GameCommit || MainAssemblyHash != profile.MainAssemblyHash) errors.Add("Minion stage 5 game lineage does not match canonical profile.");
             if (SnapshotId != profile.SnapshotId || SnapshotContentSha256 != profile.SnapshotContentSha256 || SnapshotManifestSha256 != profile.SnapshotManifestSha256) errors.Add("Minion stage 5 snapshot lineage does not match canonical profile.");
+            if (!string.Equals(Collector, profile.Producers.Collector, StringComparison.Ordinal)) errors.Add("Minion stage 5 collector lineage does not match canonical profile.");
         }
         return errors;
     }
@@ -228,7 +229,8 @@ public static class MinionStage5Evaluator
         MinionStage5RuntimeProbe? failure,
         string seed,
         string evidencePath,
-        string reproductionInput)
+        string reproductionInput,
+        CanonicalInputProfileV1? profile = null)
     {
         var capabilities = new List<MinionStage5Capability>();
         var evidence = primary is null ? ".build/evidence/phase5c/native-probe" : "s5c/native-probe";
@@ -254,14 +256,14 @@ public static class MinionStage5Evaluator
             capabilities.Count(x => x.Status == MinionStage5CapabilityStatus.Unrun), 0);
         var bound = new MinionStage5Evidence
         {
-            ProfileId = MinionStage5Constants.ProfileId,
-            ProfileDigest = MinionStage5Constants.ProfileDigest,
-            TargetGameVersion = MinionStage5Constants.TargetGameVersion,
-            GameCommit = MinionStage5Constants.GameCommit,
-            MainAssemblyHash = MinionStage5Constants.MainAssemblyHash,
-            SnapshotId = MinionStage5Constants.SnapshotId,
-            SnapshotContentSha256 = MinionStage5Constants.SnapshotContentSha256,
-            SnapshotManifestSha256 = MinionStage5Constants.SnapshotManifestSha256,
+            ProfileId = profile?.ProfileId ?? primary?.ProfileId ?? "",
+            ProfileDigest = profile?.ProfileDigest ?? primary?.ProfileDigest ?? "",
+            TargetGameVersion = profile?.TargetGameVersion ?? primary?.TargetGameVersion ?? MinionStage5Constants.TargetGameVersion,
+            GameCommit = profile?.GameCommit ?? MinionStage5Constants.GameCommit,
+            MainAssemblyHash = profile?.MainAssemblyHash ?? MinionStage5Constants.MainAssemblyHash,
+            SnapshotId = profile?.SnapshotId ?? primary?.SnapshotId ?? MinionStage5Constants.SnapshotId,
+            SnapshotContentSha256 = profile?.SnapshotContentSha256 ?? primary?.SnapshotContentSha256 ?? MinionStage5Constants.SnapshotContentSha256,
+            SnapshotManifestSha256 = profile?.SnapshotManifestSha256 ?? MinionStage5Constants.SnapshotManifestSha256,
             Seed = seed,
             Status = MinionStage5Status.Partial,
             StableCode = primary?.FailureCode ?? "MINION-S5C-LIFECYCLE-INCOMPLETE",
@@ -282,6 +284,7 @@ public static class MinionStage5Evaluator
             RepeatDigest = repeat?.PrimaryDigest ?? primary?.RepeatDigest,
             ReplayDigest = replay?.PrimaryDigest ?? primary?.ReplayDigest,
             FailureDigest = failure?.PrimaryDigest,
+            Collector = profile?.Producers.Collector ?? MinionStage5Constants.Collector,
         };
         return bound.WithComputedDigest();
     }
@@ -295,7 +298,7 @@ public static class MinionStage5Evaluator
         string evidencePath,
         string reproductionInput,
         CanonicalInputProfileV1? profile = null) =>
-        Evaluate(BindProbes(primary, repeat, replay, failure, seed, evidencePath, reproductionInput), profile);
+        Evaluate(BindProbes(primary, repeat, replay, failure, seed, evidencePath, reproductionInput, profile), profile);
 
     public static MinionStage5Evaluation Evaluate(MinionStage5Evidence evidence, CanonicalInputProfileV1? profile = null)
     {
