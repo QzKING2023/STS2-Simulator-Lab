@@ -1,0 +1,36 @@
+{
+  "schema": "cv4-s6b-first-battle/v1",
+  "stage": "S6B",
+  "ticket": "CV-4",
+  "classification": "RUNTIME_FAILURE",
+  "stableCode": "RUN-E-PROCESS",
+  "modId": "P3MakotoMod",
+  "canonicalProfileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+  "canonicalProfileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+  "seed": "CV4_P3_S6B_01",
+  "buildManifest": ".build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json",
+  "runs": {
+    "primary": ".build/runs/cv4-s6b-native-primary-20261119/run-manifest.json",
+    "repeat": ".build/runs/cv4-s6b-native-repeat-20261119/run-manifest.json"
+  },
+  "observed": {
+    "rawExit": -1073741819,
+    "hexExit": "0xC0000005",
+    "stop": "ProcessCrashed",
+    "failureSurface": "STS2RitsuLib.RitsuLibFramework.Initialize -> ModDataStore -> Godot.FileAccess static constructor",
+    "firstBattle": "Unobserved",
+    "rewardBoundary": "Unobserved",
+    "leaveCombat": "Unobserved",
+    "cleanup": "Unobserved",
+    "terminal": "Unobserved",
+    "falseTerminal": false
+  },
+  "gates": {
+    "firstBattle": "UNSUPPORTED",
+    "reward": "UNSUPPORTED",
+    "leaveCombat": "UNSUPPORTED",
+    "cleanup": "RUNTIME_FAILURE",
+    "flow": "UNSUPPORTED"
+  },
+  "reproduction": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 -BuildManifest .build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json -OutputDirectory .build/runs/cv4-s6b-native-primary-20261119 -Scenario foundation-fixture -Seed CV4_P3_S6B_01 -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120"
+}
