@@ -1,0 +1,58 @@
+{
+  "schema": "cv4-s6a-native-bootstrap/v1",
+  "stage": "S6A",
+  "ticket": "CV-4",
+  "classification": "RUNTIME_FAILURE",
+  "stableCode": "RUN-E-PROCESS",
+  "modId": "P3MakotoMod",
+  "modVersion": "1.0.5",
+  "canonicalProfile": {
+    "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+    "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+    "targetGameVersion": "0.113.1",
+    "gameCommit": "d09d48e5",
+    "mainAssemblyHash": 358281912,
+    "snapshotId": "workshop-snapshot-20261116-135113",
+    "snapshotContentSha256": "9d92b9f0586bb08f20d37e8c7edb6246c13d0c592254067d5760dc564aedbec2",
+    "snapshotManifestSha256": "5ad41846cbaef7691a06fe16e8462aeb29d7ec0a591023f99971e9145d447e65",
+    "runtimeFamilyId": "sts2-0.113.x",
+    "dataProfileId": "sts2-data-0.113.1"
+  },
+  "inputSummary": {
+    "seed": "CV4_P3_S6A_01",
+    "buildManifest": ".build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json",
+    "preflight": ".build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json",
+    "resolution": ".build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json",
+    "runtimeEvidence": "docs/reports/mod-runtime-compatibility-01131.json",
+    "foundationConfig": ".build/runs/cv4-s6a-native-manual-20261119/foundation-config.json"
+  },
+  "runs": {
+    "primary": ".build/runs/cv4-s6a-native-manual-20261119-r5/run-manifest.json",
+    "repeat": ".build/runs/cv4-s6a-native-manual-20261119-repeat/run-manifest.json",
+    "replay": ".build/runs/cv4-s6a-native-manual-20261119-replay/run-manifest.json",
+    "failure": ".build/runs/cv4-s6a-native-manual-20261119-failure/run-manifest.json",
+    "independentRetry": ".build/runs/cv4-s6a-native-retry-20261119-131254-983-d636d05a/run-manifest.json"
+  },
+  "observed": {
+    "rawExit": -1073741819,
+    "hexExit": "0xC0000005",
+    "stop": "ProcessCrashed",
+    "errorSurface": "STS2RitsuLib.RitsuLibFramework.Initialize -> ModDataStore -> Godot.FileAccess static constructor",
+    "baseLibDependencyWarning": "BaseLib depends on BaseLibCompatibilityHelper, which was not configured in the fixture",
+    "roleSelection": "Unobserved",
+    "p3Initialization": "Unobserved",
+    "teardown": "Unobserved",
+    "terminal": "Unobserved",
+    "falseTerminal": false
+  },
+  "gates": {
+    "foundation": "PARTIAL",
+    "roleSelection": "UNSUPPORTED",
+    "initialization": "RUNTIME_FAILURE",
+    "teardown": "RUNTIME_FAILURE",
+    "flow": "UNSUPPORTED",
+    "content": "UNSUPPORTED",
+    "stability": "PASS"
+  },
+  "reproduction": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 -BuildManifest .build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json -OutputDirectory .build/runs/cv4-s6a-native-manual-20261119-r5 -Scenario foundation-fixture -Seed CV4_P3_S6A_01 -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120"
+}

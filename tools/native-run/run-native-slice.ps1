@@ -17,6 +17,9 @@
 $ErrorActionPreference='Stop'
 $lab=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $out=[IO.Path]::GetFullPath($OutputDirectory)
+function Get-TextSha256([string]$Text) {
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant()
+}
 if(!$out.StartsWith((Join-Path $lab '.build/runs')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Output must be a fresh Lab runs directory'}
 if(Test-Path $out){throw 'Refusing to overwrite previous evidence'}
 $buildPath=[IO.Path]::GetFullPath($BuildManifest);$build=Split-Path $buildPath
