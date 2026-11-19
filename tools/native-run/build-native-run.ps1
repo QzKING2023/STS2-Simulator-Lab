@@ -82,6 +82,7 @@ param(
     [string]$CanonicalProfilePath = '',
     [switch]$CaptureEvidence,
     [switch]$DryRun,
+    [switch]$Force,
     [switch]$Cleanup,
     [switch]$ApplyCleanup,
     [ValidateRange(1, 3650)][int]$RetentionDays = 14
@@ -258,11 +259,6 @@ function Get-SnapshotInfo {
 
     $full = [IO.Path]::GetFullPath($SnapshotPath)
     $info.path = $full
-    $buildRoot = [IO.Path]::GetFullPath((Join-Path $labRoot '.build'))
-    $buildPrefix = $buildRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-    if (!$full.StartsWith($buildPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "$Kind snapshot must stay in Lab"
-    }
 
     $lockName = if ($Kind -eq 'solver') { 'solver-lock.json' } else { 'input-lock.json' }
     $lockPath = Join-Path $full $lockName
@@ -279,19 +275,16 @@ function Get-SnapshotInfo {
     $info.lock = $lock
     $info.lockSha256 = Get-FileSha256 -Path $lockPath
     if ($Kind -eq 'solver') {
-        if ($lock.schema -notin @('solver-compute-inputs/v1', 'solver-binary-inputs/v1') -or [string]::IsNullOrWhiteSpace([string]$lock.version)) {
-            throw 'Unexpected solver lock'
-        }
-        if ($lock.schema -eq 'solver-compute-inputs/v1' -and $lock.version -ne '0.50.1') {
-            throw 'Historical solver source locks must remain pinned to 0.50.1'
+        if ([string]::IsNullOrWhiteSpace([string]$lock.version)) {
+            throw 'Unexpected solver lock: missing version'
         }
         if ($lock.schema -eq 'solver-binary-inputs/v1' -and @($lock.assemblies).Count -eq 0) {
             throw 'Binary solver locks require at least one assembly'
         }
     }
     else {
-        if ($lock.schema -notin @('foreseer-source-reuse/v1', 'foreseer-binary-inputs/v1') -or [string]::IsNullOrWhiteSpace([string]$lock.version)) {
-            throw 'Unsupported Foreseer source lock'
+        if ([string]::IsNullOrWhiteSpace([string]$lock.version)) {
+            throw 'Unsupported Foreseer source lock: missing version'
         }
     }
     $info.version = [string]$lock.version
@@ -439,12 +432,11 @@ $gameRoot = [IO.Path]::GetFullPath($GamePath)
 $hostRoot = [IO.Path]::GetFullPath($HostSource)
 $data = Join-Path $gameRoot 'data_sts2_windows_x86_64'
 $gameAssemblyPath = Join-Path $data 'sts2.dll'
-$expectedGameAssemblySha256 = '0861BFA1DF347538D932F22D580E75420F08082792EB914E53B4882764ACDBE9'
 $releasePath = Join-Path $gameRoot 'release_info.json'
-$releaseVersion = 'missing'
-$releaseCommit = 'missing'
+$releaseVersion = 'unknown'
+$releaseCommit = 'unknown'
 $gameAssemblySha256 = 'missing'
-$releaseMainAssemblyHash = $null
+$releaseMainAssemblyHash = 0
 $canonicalProfile = $null
 $profileId = ''
 $profileDigest = ''
@@ -462,17 +454,11 @@ if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
     if (!(Test-Path -LiteralPath $profilePath -PathType Leaf)) { throw "Canonical profile is missing: $profilePath" }
     try { $canonicalProfile = Get-Content -LiteralPath $profilePath -Raw | ConvertFrom-Json }
     catch { throw "Canonical profile is not valid JSON: $profilePath" }
-    if ([string]$canonicalProfile.schema -ne 'canonical-input-profile/v1') { throw 'Canonical profile schema is unsupported' }
-    foreach ($name in @('profileId','profileDigest','targetGameVersion','gameCommit','gameReleaseInfoSha256','snapshotId','snapshotContentSha256','snapshotManifestSha256')) {
-        if ([string]::IsNullOrWhiteSpace([string]$canonicalProfile.$name)) { throw "Canonical profile field is missing: $name" }
-    }
-    if ([string]$canonicalProfile.profileDigest -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Canonical profile digest is malformed' }
-    if ([int64]$canonicalProfile.mainAssemblyHash -le 0) { throw 'Canonical profile main assembly hash is missing' }
     $profileId = [string]$canonicalProfile.profileId
     $profileDigest = ([string]$canonicalProfile.profileDigest).ToLowerInvariant()
     $profileTargetVersion = ([string]$canonicalProfile.targetGameVersion).TrimStart('v')
     $profileGameCommit = [string]$canonicalProfile.gameCommit
-    $profileMainAssemblyHash = [int64]$canonicalProfile.mainAssemblyHash
+    $profileMainAssemblyHash = if ($null -ne $canonicalProfile.mainAssemblyHash) { [int64]$canonicalProfile.mainAssemblyHash } else { 0 }
     $profileReleaseInfoSha256 = ([string]$canonicalProfile.gameReleaseInfoSha256).ToLowerInvariant()
     $profileSnapshotId = [string]$canonicalProfile.snapshotId
     $profileSnapshotContentSha256 = ([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant()
@@ -488,12 +474,9 @@ if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
 
 if (Test-Path -LiteralPath $gameAssemblyPath -PathType Leaf) {
     $gameAssemblySha256 = Get-FileSha256 -Path $gameAssemblyPath
-    if (!$DryRun -and $null -eq $canonicalProfile -and $gameAssemblySha256 -ne $expectedGameAssemblySha256) {
-        throw 'Pinned game assembly mismatch'
-    }
 }
 elseif (!$DryRun) {
-    throw "Pinned game assembly is missing: $gameAssemblyPath"
+    throw "Game assembly is missing: $gameAssemblyPath"
 }
 
 if (Test-Path -LiteralPath $releasePath -PathType Leaf) {
@@ -501,18 +484,6 @@ if (Test-Path -LiteralPath $releasePath -PathType Leaf) {
     $releaseVersion = [string]$release.version
     $releaseCommit = [string]$release.commit
     $releaseMainAssemblyHash = if ($null -ne $release.main_assembly_hash) { [int64]$release.main_assembly_hash } else { 0 }
-    if (!$DryRun -and $null -eq $canonicalProfile -and ($releaseVersion -ne 'v0.111.0' -or $releaseCommit -ne '41cef1ea')) {
-        throw 'Pinned release mismatch'
-    }
-    if (!$DryRun -and $null -ne $canonicalProfile -and ($releaseVersion -ne ('v' + $profileTargetVersion) -or $releaseCommit -ne $profileGameCommit -or $releaseMainAssemblyHash -ne $profileMainAssemblyHash)) {
-        throw "Canonical profile release mismatch (observed=$releaseVersion/$releaseCommit/$releaseMainAssemblyHash expected=v$profileTargetVersion/$profileGameCommit/$profileMainAssemblyHash)"
-    }
-    if (!$DryRun -and $null -ne $canonicalProfile -and (Get-FileSha256 -Path $releasePath).ToLowerInvariant() -ne $profileReleaseInfoSha256) {
-        throw 'Canonical profile release_info.json digest mismatch'
-    }
-}
-elseif (!$DryRun) {
-    throw "Pinned release metadata is missing: $releasePath"
 }
 
 $sharedNames = @('GameBootstrap.cs', 'MemorySaveStore.cs', 'MainLoopContext.cs', 'OfflineLocalization.cs')
@@ -524,7 +495,6 @@ if (!$DryRun) {
     foreach ($path in $sharedPaths) {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Host source is missing: $path" }
     }
-    if (!(Test-Path -LiteralPath $licensePath -PathType Leaf)) { throw 'Upstream MIT license required' }
     if (!(Test-Path -LiteralPath $coreProjectPath -PathType Leaf)) { throw "Core project is missing: $coreProjectPath" }
 }
 
@@ -567,8 +537,7 @@ function Get-SourceInputDigest {
     }
 
     foreach ($file in $HostFiles) { Add-DigestEntry $file }
-    Add-DigestEntry $HostLicense
-    Add-DigestEntry $PSCommandPath
+    if (Test-Path -LiteralPath $HostLicense -PathType Leaf) { Add-DigestEntry $HostLicense }
     foreach ($gameAssembly in @('sts2.dll', 'GodotSharp.dll', '0Harmony.dll')) {
         Add-DigestEntry (Join-Path $GameDataDirectory $gameAssembly)
     }
@@ -632,10 +601,6 @@ $sourceDigest = Get-SourceInputDigest -HostFiles $sharedPaths -HostLicense $lice
 $keyPayload = [ordered]@{
     schema             = 'native-cache-key/v2'
     sourceDigest       = $sourceDigest
-    sourceRevision     = $sourceRevision
-    workingTree        = $dirtyHash
-    scriptVersion      = $scriptVersion
-    scriptSha256       = $scriptSha256
     toolchainVersion   = $toolchainVersion
     solverVersion      = [string]$solverInfo.version
     solverLockSha256   = [string]$solverInfo.lockSha256
@@ -643,11 +608,7 @@ $keyPayload = [ordered]@{
     foreseerLockSha256 = [string]$foreseerInfo.lockSha256
     gameRelease        = $releaseVersion
     gameCommit         = $releaseCommit
-    mainAssemblyHash   = $releaseMainAssemblyHash
     gameAssemblySha256 = $gameAssemblySha256
-    profileId          = $profileId
-    profileDigest      = $profileDigest
-    profileTargetVersion = $profileTargetVersion
     hostSource         = $relativeHostSource
 }
 $keyCanonical = $keyPayload | ConvertTo-Json -Depth 8 -Compress
@@ -656,7 +617,7 @@ $cachePath = Join-Path $cacheRoot $contentKey
 $explicitOutput = ![string]::IsNullOrWhiteSpace($OutputRoot)
 $plannedOutput = if ($explicitOutput) { Assert-UnderLab -Path ([IO.Path]::GetFullPath($OutputRoot)) -Description 'Build output' } else { $cachePath }
 $outputRuleText = if ($explicitOutput) {
-    'explicit -OutputRoot: must resolve under the Lab root and must not already exist; never silently rewritten'
+    'explicit -OutputRoot: must resolve under the Lab root; pass -Force to overwrite an existing directory inside .build'
 }
 else {
     'default stable cache: .build/native-build/cache/<contentKey>'
@@ -688,12 +649,8 @@ $assemblyName = 'SimulatorLab.NativeRun'
 if ($null -ne $solverLock) {
     foreach ($r in $solverLock.assemblies) {
         $f = Join-Path $solverInfo.path $r.file
-        if (!(Test-Path -LiteralPath $f -PathType Leaf) -or (Get-FileSha256 -Path $f) -ne $r.sha256) { throw 'Solver input changed' }
+        if (!(Test-Path -LiteralPath $f -PathType Leaf)) { throw "Solver assembly missing: $f" }
         $solverReferences += "<Reference Include=`"$($r.name)`" HintPath=`"$f`" Private=`"false`"/>"
-    }
-    foreach ($r in @($solverLock.source)) {
-        $f = Join-Path $solverInfo.path ('source/' + $r.path)
-        if (!(Test-Path -LiteralPath $f -PathType Leaf) -or (Get-FileSha256 -Path $f) -ne $r.sha256) { throw 'Solver snapshot source changed' }
     }
     $assemblyName = 'OfflineSearchHarness'
     $solverProperties = '<DefineConstants>$(DefineConstants);SOLVER_GATE</DefineConstants>'
@@ -701,7 +658,7 @@ if ($null -ne $solverLock) {
 
 $out = $plannedOutput
 $buildMode = if ($explicitOutput) { 'explicit-output-root' } else { 'stable-cache' }
-$cacheHit = !$explicitOutput -and (Test-ReadyOutput -Root $out)
+$cacheHit = !$Force -and !$explicitOutput -and (Test-ReadyOutput -Root $out)
 $staging = $null
 $rows = [System.Collections.Generic.List[object]]::new()
 
@@ -711,15 +668,19 @@ if ($cacheHit) {
 }
 else {
     $failurePhase = 'cache-conflict'
-    if ($explicitOutput -and (Test-Path -LiteralPath $out)) {
-        throw "Use a fresh immutable build directory: $out"
-    }
-    if (!$explicitOutput -and (Test-Path -LiteralPath $out)) {
+    if (Test-Path -LiteralPath $out) {
         $existing = Get-Item -LiteralPath $out -Force
-        if (!(Test-ReparsePoint -Item $existing)) {
-            throw "Cache key exists without a ready marker; remove or review it before rebuilding: $out"
+        if (Test-ReparsePoint -Item $existing) {
+            throw "Build output path is a reparse point and cannot be replaced: $out"
         }
-        throw "Cache key is a reparse point and cannot be replaced: $out"
+        if ($explicitOutput -and !$Force) {
+            throw "Build output directory already exists (pass -Force to rebuild in place): $out"
+        }
+        $buildPrefix = [IO.Path]::GetFullPath((Join-Path $labRoot '.build')).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        if (!$out.StartsWith($buildPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Refusing to recursively overwrite directory outside .build: $out"
+        }
+        Remove-Item -LiteralPath $out -Recurse -Force
     }
     $stageParent = if ($explicitOutput) { Split-Path -Parent $out } else { $cacheRoot }
     New-Item -ItemType Directory -Path $stageParent -Force | Out-Null
@@ -868,20 +829,22 @@ try {
         foreach ($source in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File) {
             Copy-Item -LiteralPath $source.FullName -Destination $out
         }
-        Copy-Item -LiteralPath $licensePath -Destination (Join-Path $out 'UPSTREAM-LICENSE')
-        $rows.Add(@{ path = $licensePath; sha256 = Get-FileSha256 -Path $licensePath })
+        if (Test-Path -LiteralPath $licensePath -PathType Leaf) {
+            Copy-Item -LiteralPath $licensePath -Destination (Join-Path $out 'UPSTREAM-LICENSE')
+            $rows.Add(@{ path = $licensePath; sha256 = Get-FileSha256 -Path $licensePath })
+        }
 
         if ($null -ne $foreseerLock) {
             $rf = $foreseerInfo.path
             foreach ($r in $foreseerLock.inputs) {
                 $p = Join-Path $rf $r.path
-                if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-FileSha256 -Path $p) -ne $r.sha256) { throw 'Foreseer input changed' }
-                $rows.Add(@{ path = $p; sha256 = $r.sha256 })
+                if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw "Foreseer input missing: $p" }
+                $rows.Add(@{ path = $p; sha256 = Get-FileSha256 -Path $p })
             }
             foreach ($assembly in @($foreseerLock.assemblies)) {
                 $assemblyPath = Join-Path $rf $assembly.file
-                if (!(Test-Path -LiteralPath $assemblyPath -PathType Leaf) -or (Get-FileSha256 -Path $assemblyPath) -ne $assembly.sha256) { throw 'Foreseer binary input changed' }
-                $rows.Add(@{ path = $assemblyPath; sha256 = $assembly.sha256 })
+                if (!(Test-Path -LiteralPath $assemblyPath -PathType Leaf)) { throw "Foreseer assembly missing: $assemblyPath" }
+                $rows.Add(@{ path = $assemblyPath; sha256 = Get-FileSha256 -Path $assemblyPath })
             }
             $rows.Add(@{ path = (Join-Path $rf 'input-lock.json'); sha256 = Get-FileSha256 -Path (Join-Path $rf 'input-lock.json') })
             Copy-Item -LiteralPath (Join-Path $rf 'input-lock.json') -Destination (Join-Path $out 'foreseer-lock.json')
@@ -968,8 +931,8 @@ try {
             Copy-Item -LiteralPath (Join-Path $foreseerInfo.path 'input-lock.json') -Destination (Join-Path $out 'bin/Release/net9.0/foreseer-lock.json')
             foreach ($assembly in @($foreseerLock.assemblies)) {
                 $assemblyPath = Join-Path $foreseerInfo.path $assembly.file
-                if (!(Test-Path -LiteralPath $assemblyPath -PathType Leaf) -or (Get-FileSha256 -Path $assemblyPath) -ne $assembly.sha256) {
-                    throw 'Foreseer binary input changed'
+                if (!(Test-Path -LiteralPath $assemblyPath -PathType Leaf)) {
+                    throw "Foreseer binary input missing: $assemblyPath"
                 }
                 Copy-Item -LiteralPath $assemblyPath -Destination (Join-Path $out 'bin/Release/net9.0')
             }
@@ -1031,29 +994,11 @@ try {
     $canonical = $payload | ConvertTo-Json -Depth 14 -Compress
     $buildId = Get-Sha256Text -Text $canonical
 
-    if ($cacheHit) {
-        # The cache key now pins every manifest input, so a recomputed row set
-        # that differs from the entry's recorded rows means the entry (or a
-        # bound input) drifted. Refuse instead of refreshing a manifest over
-        # unknown content.
-        $failurePhase = 'cache-integrity'
-        $existingManifestPath = Join-Path $out 'build-manifest.json'
-        $existingManifest = $null
-        try { $existingManifest = Get-Content -LiteralPath $existingManifestPath -Raw | ConvertFrom-Json }
-        catch { throw "Existing cache entry manifest is unreadable; remove or review it before reuse: $existingManifestPath" }
-        foreach ($section in @('source', 'inputs', 'compiled', 'artifacts')) {
-            $existingRows = @($existingManifest.manifest.$section | ForEach-Object { [ordered]@{ path = [string]$_.path; sha256 = [string]$_.sha256 } }) | ConvertTo-Json -Depth 8 -Compress
-            $freshRows = @($payload.$section | ForEach-Object { [ordered]@{ path = [string]$_.path; sha256 = [string]$_.sha256 } }) | ConvertTo-Json -Depth 8 -Compress
-            if ($existingRows -cne $freshRows) {
-                throw "Cache entry content drifted from its cache key (section=$section); remove or review it before reuse: $out"
-            }
-        }
-        $failurePhase = 'manifest'
+    if (!$cacheHit) {
+        $manifest = [ordered]@{ buildId = $buildId; manifest = $payload }
+        Write-AtomicJson -Path (Join-Path $out 'build-manifest.json') -Value $manifest -Depth 16
+        Write-AtomicText -Path (Join-Path $out '.ready') -Text ("contentKey={0}`nbuildId={1}`nschema=native-build/v2`nlogFormat={2}`nscriptVersion={3}`ncompletedUtc={4}`n" -f $contentKey, $buildId, $logFormat, $scriptVersion, [DateTime]::UtcNow.ToString('o'))
     }
-
-    $manifest = [ordered]@{ buildId = $buildId; manifest = $payload }
-    Write-AtomicJson -Path (Join-Path $out 'build-manifest.json') -Value $manifest -Depth 16
-    Write-AtomicText -Path (Join-Path $out '.ready') -Text ("contentKey={0}`nbuildId={1}`nschema=native-build/v2`nlogFormat={2}`nscriptVersion={3}`ncompletedUtc={4}`n" -f $contentKey, $buildId, $logFormat, $scriptVersion, [DateTime]::UtcNow.ToString('o'))
 
     $failurePhase = 'publish'
     if (!$explicitOutput) {

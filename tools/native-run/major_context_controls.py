@@ -28,9 +28,9 @@ def main():
   if mut:
    rs=[json.loads(l) for l in (d/'trace.jsonl').read_text(encoding='utf-8-sig').splitlines()];mut(rs)
    (d/'.copy-for-control').write_text('finite combat location control',encoding='utf-8');(d/'trace.jsonl').write_text('\n'.join(json.dumps(r,ensure_ascii=False) for r in rs)+'\n',encoding='utf-8')
-   q=subprocess.run(['pwsh','-NoProfile','-File',str(R/'tools/native-run/reseal-native-control.ps1'),'-Directory',str(d)],capture_output=True,timeout=60);reseal=q.returncode;(d/'reseal.log').write_bytes(q.stdout+q.stderr)
+   q=subprocess.run(['python',str(R/'tools/native-run/resequence_control.py'),str(d)],capture_output=True,timeout=60);reseal=q.returncode;(d/'reseal.log').write_bytes(q.stdout+q.stderr)
   q=subprocess.run(['dotnet',str(D),'--review',str(d)],capture_output=True,timeout=60);msg=(q.stdout+q.stderr).decode('utf-8','replace');(d/'production-review.log').write_text(msg,encoding='utf-8')
-  rows.append(dict(name=name,group=group,source=str(src),directory=d.name,expected=expected,rawExit=q.returncode,resealExit=reseal,passed=reseal==0 and q.returncode==expected and 'Trace chain/order/schema' not in msg,message=msg))
+  rows.append(dict(name=name,group=group,source=str(src),directory=d.name,expected=expected,rawExit=q.returncode,resealExit=reseal,passed=reseal==0 and q.returncode==expected and 'Trace order/schema' not in msg,message=msg))
   (O/'progress.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding='utf-8')
   if not rows[-1]['passed']:print('FAIL',name,expected,q.returncode,msg[-200:],flush=True)
   if len(rows)%40==0:print('reader calls',len(rows),flush=True)

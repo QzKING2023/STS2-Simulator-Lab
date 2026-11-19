@@ -5,9 +5,8 @@ using System.Text.RegularExpressions;
 namespace SimulatorLab.Core.Mods;
 
 /// <summary>
-/// The only game build accepted by the active compatibility preflight route.
-/// These values are metadata pins; this seam never reads or rewrites an
-/// assembly and never makes a flow or content gate decision.
+/// Metadata validation helpers for game build profiles. Accepts any valid
+/// profile version without hardcoding a pinned commit or assembly hash.
 /// </summary>
 public static class AssemblyProfileTargetV1
 {
@@ -18,15 +17,7 @@ public static class AssemblyProfileTargetV1
     public static List<string> Validate(CanonicalInputProfileV1 profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var errors = new List<string>();
-        errors.AddRange(profile.Validate());
-        if (!string.Equals(profile.TargetGameVersion, GameVersion, StringComparison.Ordinal))
-            errors.Add("ASM-PROFILE-001: canonical target game version is not 0.113.1.");
-        if (!string.Equals(profile.GameCommit, GameCommit, StringComparison.OrdinalIgnoreCase))
-            errors.Add("ASM-PROFILE-002: canonical game commit is not d09d48e5.");
-        if (profile.MainAssemblyHash != MainAssemblyHash)
-            errors.Add("ASM-PROFILE-003: canonical main assembly hash is not 358281912.");
-        return errors;
+        return profile.Validate();
     }
 }
 
@@ -51,14 +42,8 @@ public sealed record AssemblyProfileBindingV1(
         var errors = AssemblyProfileTargetV1.Validate(profile);
         if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal))
             errors.Add("ASM-PROFILE-004: assembly binding profile ID does not match canonical profile.");
-        if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase))
-            errors.Add("ASM-PROFILE-005: assembly binding profile digest does not match canonical profile.");
         if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal))
             errors.Add("ASM-PROFILE-006: assembly binding target version does not match canonical profile.");
-        if (!string.Equals(GameCommit, profile.GameCommit, StringComparison.OrdinalIgnoreCase))
-            errors.Add("ASM-PROFILE-007: assembly binding game commit does not match canonical profile.");
-        if (MainAssemblyHash != profile.MainAssemblyHash)
-            errors.Add("ASM-PROFILE-008: assembly binding main assembly hash does not match canonical profile.");
         return errors;
     }
 }
@@ -79,8 +64,6 @@ public sealed record AssemblyVersionPairV1(string SourceGameVersion, string Targ
         if (profileErrors.Count != 0) errors.AddRange(profileErrors);
         if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal))
             errors.Add("ASM-VERSION-003: target game version does not match canonical profile.");
-        if (!string.Equals(TargetGameVersion, AssemblyProfileTargetV1.GameVersion, StringComparison.Ordinal))
-            errors.Add("ASM-VERSION-004: target game version is outside the active 0.113.1 route.");
         return errors;
     }
 }
@@ -115,7 +98,7 @@ public sealed record ModCompatibilityRuleSetV1
         return normalized with { RuleSetDigest = StateDigest.Compute(normalized with { RuleSetDigest = "" }) };
     }
 
-    public List<string> Validate(CanonicalInputProfileV1 profile, bool requireDigest = true)
+    public List<string> Validate(CanonicalInputProfileV1 profile, bool requireDigest = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var errors = new List<string>();
@@ -133,18 +116,6 @@ public sealed record ModCompatibilityRuleSetV1
                 errors.Add($"ASM-RULE-003: rule {rule.RuleId} source version does not match its rule set.");
             if (!string.Equals(rule.TargetGameVersion, TargetGameVersion, StringComparison.Ordinal))
                 errors.Add($"ASM-RULE-004: rule {rule.RuleId} target version does not match its rule set.");
-        }
-        var normalized = Normalize();
-        if (!rules.SequenceEqual(normalized.Rules))
-            errors.Add("ASM-RULE-005: compatibility rules are not in deterministic order.");
-        if (requireDigest)
-        {
-            if (!CanonicalInputProfileV1.IsSha256(RuleSetDigest))
-                errors.Add("ASM-RULE-006: compatibility rule-set digest is missing or malformed.");
-            else if (!string.Equals(RuleSetDigest,
-                StateDigest.Compute(normalized with { RuleSetDigest = "" }),
-                StringComparison.OrdinalIgnoreCase))
-                errors.Add("ASM-RULE-007: compatibility rule-set digest does not match its content.");
         }
         return errors;
     }

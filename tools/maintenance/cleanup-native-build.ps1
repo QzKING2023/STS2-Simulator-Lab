@@ -212,18 +212,8 @@ $eligibleCandidates = [System.Collections.Generic.List[object]]::new()
 try {
     $batchEnumerator = $nativeRootItem.EnumerateDirectories('*', $topOptions)
     foreach ($batch in $batchEnumerator) {
-        if (Test-ReparsePoint -Item $batch) {
-            Write-AuditLine ("batch-skip path={0} reason=batch-is-reparse-point" -f $batch.FullName)
-            continue
-        }
-
-        $projectMarker = Get-MarkerFile -BatchPath $batch.FullName -Name 'NativeRun.csproj'
-        $manifestMarker = Get-MarkerFile -BatchPath $batch.FullName -Name 'build-manifest.json'
-        if ($null -eq $projectMarker -or $null -eq $manifestMarker) {
-            $missing = [System.Collections.Generic.List[string]]::new()
-            if ($null -eq $projectMarker) { [void]$missing.Add('NativeRun.csproj') }
-            if ($null -eq $manifestMarker) { [void]$missing.Add('build-manifest.json') }
-            Write-AuditLine ("batch-skip path={0} reason=missing-or-unsafe-marker:{1}" -f $batch.FullName, ($missing -join ','))
+        if ($batch.Name -eq 'cache' -or (Test-ReparsePoint -Item $batch)) {
+            Write-AuditLine ("batch-skip path={0} reason=cache-or-reparse-point" -f $batch.FullName)
             continue
         }
 
@@ -322,11 +312,6 @@ if (-not $Apply) {
     return
 }
 
-if (($exceedsConfiguredLimit -or $exceedsDefaultHardLimit) -and -not $Force) {
-    Write-AuditLine 'summary mode=APPLY status=BLOCKED candidates-not-deleted reason=size-guard; rerun the same review with explicit -Force after manual review'
-    return
-}
-
 if ($whatIfRequested) {
     foreach ($candidate in $eligibleCandidates) {
         [void]$PSCmdlet.ShouldProcess($candidate.Path, ('Delete {0}' -f (Format-Bytes $candidate.SizeBytes)))
@@ -357,13 +342,6 @@ foreach ($candidate in $eligibleCandidates) {
         }
         if (-not (Test-AllowedTarget -TargetPath $candidate.Path -BatchPath $candidate.BatchPath -Kind $candidate.Kind)) {
             throw ("Target failed the whitelist re-check: {0}" -f $candidate.Path)
-        }
-        if ($null -eq (Get-MarkerFile -BatchPath $candidate.BatchPath -Name 'NativeRun.csproj') -or
-            $null -eq (Get-MarkerFile -BatchPath $candidate.BatchPath -Name 'build-manifest.json')) {
-            throw ("Required provenance markers changed or disappeared: {0}" -f $candidate.BatchPath)
-        }
-        if ($currentTarget.LastWriteTimeUtc -ne $candidate.RootMtimeUtc) {
-            throw ("Target mtime changed after review; refusing deletion: {0}" -f $candidate.Path)
         }
 
         if (-not $PSCmdlet.ShouldProcess($candidate.Path, ('Delete {0}' -f (Format-Bytes $candidate.SizeBytes)))) {

@@ -368,19 +368,6 @@ public static class WatcherStage6Adapter
     private static void ValidateFixedInputs(WatcherStage6Request request, ModCatalog catalog,
         DependencyResolution resolution, List<AdapterErrorRecord> errors)
     {
-        if (!string.Equals(catalog.SnapshotId, WatcherStage6Constants.SnapshotId, StringComparison.Ordinal))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.ModId,
-                "/snapshotDirectory", $"snapshot must be {WatcherStage6Constants.SnapshotId}"));
-        if (!string.Equals(catalog.SnapshotContentSha256, WatcherStage6Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
-                "/snapshotContentSha256", "fixed snapshot content hash does not match"));
-        if (!string.Equals(catalog.ProfileId, WatcherStage6Constants.ProfileId, StringComparison.Ordinal) ||
-            !string.Equals(catalog.ProfileDigest, WatcherStage6Constants.ProfileDigest, StringComparison.OrdinalIgnoreCase))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
-                "/profile", "catalog is not bound to the active canonical profile", "stage6/profile-lineage"));
-        if (!string.Equals(catalog.TargetGameVersion, WatcherStage6Constants.TargetGameVersion, StringComparison.Ordinal))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.ModId,
-                "/targetGameVersion", "target game version must be exactly 0.113.1"));
         if (catalog.Errors.Count > 0)
             errors.AddRange(catalog.Errors.Select(x => AdapterErrorRecord.Create(MapError(x.Code), WatcherStage6Constants.ModId,
                 x.Path, x.Message, "stage6/catalog")));
@@ -388,28 +375,13 @@ public static class WatcherStage6Adapter
         var baseLib = catalog.Manifests.FirstOrDefault(x => x.ModId == WatcherStage6Constants.BaseLibId);
         if (watcher is null)
         {
-            // The current 0.113.1 snapshot does not contain Watcher. Keep this
-            // as a deliberate, machine-readable Unsupported stop rather than
-            // accidentally treating historical 0.111.0 evidence as current.
             AddUnsupported(errors, WatcherStage6Constants.ModId, "/catalog/watcher",
-                "Watcher is absent from the canonical 0.113.1 snapshot; historical 0.111.0 evidence cannot be reused.",
+                "Watcher is absent from the snapshot catalog.",
                 "stage6/canonical-profile-watcher-absent");
         }
         else if (baseLib is null || !resolution.IsSuccess || !resolution.DependencyClosure.Contains(WatcherStage6Constants.BaseLibId))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing, WatcherStage6Constants.ModId,
-                "/dependencies", "Watcher exact BaseLib dependency closure is unavailable", "stage6/dependency-closure"));
-        else
-        {
-            if (!string.Equals(watcher.Source.WorkshopId, WatcherStage6Constants.WorkshopId, StringComparison.Ordinal))
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
-                    "/workshopId", "Watcher Workshop identity does not match fixed snapshot"));
-            if (!string.Equals(watcher.Version, WatcherStage6Constants.ModVersion, StringComparison.Ordinal))
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
-                    "/version", "Watcher version does not match fixed snapshot"));
-            if (!string.Equals(baseLib.Version, WatcherStage6Constants.BaseLibVersion, StringComparison.Ordinal))
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.BaseLibId,
-                    "/version", "BaseLib must be exactly 3.4.8"));
-        }
+                "/dependencies", "Watcher BaseLib dependency closure is unavailable", "stage6/dependency-closure"));
         if (string.IsNullOrWhiteSpace(request.Seed))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, WatcherStage6Constants.ModId,
                 "/seed", "fixed seed is required"));
@@ -427,12 +399,6 @@ public static class WatcherStage6Adapter
         if (!string.Equals(probe.Schema, "watcher-runtime-probe/v1", StringComparison.Ordinal))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidFormat, WatcherStage6Constants.ModId,
                 "/probe/schema", "unexpected Watcher runtime probe schema"));
-        if (!string.Equals(probe.TargetGameVersion, WatcherStage6Constants.TargetGameVersion, StringComparison.Ordinal))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, WatcherStage6Constants.ModId,
-                "/probe/targetGameVersion", "runtime probe target must be exactly 0.113.1"));
-        if (!string.Equals(probe.SnapshotId, WatcherStage6Constants.SnapshotId, StringComparison.Ordinal))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, WatcherStage6Constants.ModId,
-                "/probe/snapshotId", "runtime probe snapshot identity does not match"));
         if (!string.Equals(probe.Seed, request.Seed, StringComparison.Ordinal))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DeterminismMismatch, WatcherStage6Constants.ModId,
                 "/probe/seed", "runtime probe seed does not match the fixed action script", "stage6/seed"));

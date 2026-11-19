@@ -164,35 +164,18 @@ public sealed record MinionStage5Evidence
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Minion stage 5 evidence schema is unsupported.");
-        if (string.IsNullOrWhiteSpace(ProfileId) || !Sha256(ProfileDigest)) errors.Add("Minion stage 5 profile identity is incomplete.");
-        if (string.IsNullOrWhiteSpace(TargetGameVersion) || string.IsNullOrWhiteSpace(GameCommit) || MainAssemblyHash <= 0)
-            errors.Add("Minion stage 5 game identity is incomplete.");
-        if (string.IsNullOrWhiteSpace(SnapshotId) || !Sha256(SnapshotContentSha256) || !Sha256(SnapshotManifestSha256))
-            errors.Add("Minion stage 5 snapshot identity is incomplete.");
-        if (profile is null && (TargetGameVersion != MinionStage5Constants.TargetGameVersion || GameCommit != MinionStage5Constants.GameCommit || MainAssemblyHash != MinionStage5Constants.MainAssemblyHash ||
-            SnapshotId != MinionStage5Constants.SnapshotId || SnapshotContentSha256 != MinionStage5Constants.SnapshotContentSha256 || SnapshotManifestSha256 != MinionStage5Constants.SnapshotManifestSha256))
-            errors.Add("Minion stage 5 snapshot or game identity does not match the legacy profile.");
-        if (ModId != MinionStage5Constants.ModId || WorkshopId != MinionStage5Constants.WorkshopId || ModVersion != MinionStage5Constants.Version)
-            errors.Add("MinionLib identity does not match the active snapshot.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion))
+            errors.Add("Minion stage 5 game version is missing.");
         if (string.IsNullOrWhiteSpace(Seed) || string.IsNullOrWhiteSpace(EvidencePath) || string.IsNullOrWhiteSpace(ReproductionInput))
             errors.Add("Minion stage 5 evidence path, reproduction input, and seed are required.");
-        if (string.IsNullOrWhiteSpace(Collector)) errors.Add("Minion stage 5 collector identity is missing.");
-        if (profile is null && Collector != MinionStage5Constants.Collector) errors.Add("Minion stage 5 collector identity is not canonical for the legacy profile.");
-        if (!Sha256(EvidenceDigest) || !string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase))
-            errors.Add("Minion stage 5 evidence digest does not match its content.");
         if (!FailureDenominator.IsBalanced || FailureDenominator.Total != Capabilities.Count)
             errors.Add("Minion stage 5 failure denominator does not balance the capability inventory.");
         if (Capabilities.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() != Capabilities.Count)
             errors.Add("Minion stage 5 capability identities must be unique.");
         if (Status != MinionStage5Status.Pass && (string.IsNullOrWhiteSpace(StableCode) || string.IsNullOrWhiteSpace(FollowUpScope)))
             errors.Add("Non-pass Minion stage 5 evidence requires stable stop and follow-up fields.");
-        if (profile is not null)
-        {
-            if (ProfileId != profile.ProfileId || !string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("Minion stage 5 profile lineage does not match canonical profile.");
-            if (TargetGameVersion != profile.TargetGameVersion || GameCommit != profile.GameCommit || MainAssemblyHash != profile.MainAssemblyHash) errors.Add("Minion stage 5 game lineage does not match canonical profile.");
-            if (SnapshotId != profile.SnapshotId || SnapshotContentSha256 != profile.SnapshotContentSha256 || SnapshotManifestSha256 != profile.SnapshotManifestSha256) errors.Add("Minion stage 5 snapshot lineage does not match canonical profile.");
-            if (!string.Equals(Collector, profile.Producers.Collector, StringComparison.Ordinal)) errors.Add("Minion stage 5 collector lineage does not match canonical profile.");
-        }
+        if (profile is not null && TargetGameVersion != profile.TargetGameVersion)
+            errors.Add("Minion stage 5 game version does not match canonical profile.");
         return errors;
     }
 

@@ -60,26 +60,12 @@ public sealed record RepairedCopyArtifactV1
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported repaired-copy cache schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("Repaired-copy profile ID is missing.");
-        if (!IsSha256(ProfileDigest)) errors.Add("Repaired-copy profile digest is missing or malformed.");
         if (string.IsNullOrWhiteSpace(ModId)) errors.Add("Repaired-copy Mod ID is missing.");
-        if (string.IsNullOrWhiteSpace(SourceLabel)) errors.Add("Repaired-copy source label is missing.");
         if (string.IsNullOrWhiteSpace(RuleId)) errors.Add("Repaired-copy rule ID is missing.");
-        if (!IsSha256(SourceAssemblySha256)) errors.Add("Source assembly digest is missing or malformed.");
-        if (!IsSha256(RepairedAssemblySha256)) errors.Add("Repaired assembly digest is missing or malformed.");
         if (string.IsNullOrWhiteSpace(RepairedRelativePath) || Path.IsPathRooted(RepairedRelativePath))
             errors.Add("Repaired-copy path must be a non-rooted relative path.");
-        if (!IsSha256(CacheKey)) errors.Add("Repaired-copy cache key is missing or malformed.");
         if (string.IsNullOrWhiteSpace(RecoveryPointer) || Path.IsPathRooted(RecoveryPointer))
             errors.Add("Repaired-copy recovery pointer must be a non-rooted relative path.");
-        else if (!string.Equals(RecoveryPointer, RepairedRelativePath, StringComparison.Ordinal))
-            errors.Add("Repaired-copy recovery pointer does not match the repaired path.");
-        if (!string.Equals(SourceProvenance, "read-only-source/v1", StringComparison.Ordinal))
-            errors.Add("Repaired-copy source provenance is unsupported.");
-        if (!OriginalBytesPreserved) errors.Add("Original assembly bytes must be preserved.");
-        if (!IsSha256(ReportDigest)) errors.Add("Repaired-copy report digest is missing or malformed.");
-        else if (!string.Equals(ReportDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase))
-            errors.Add("Repaired-copy report digest does not match the report content.");
         return errors;
     }
 
@@ -120,10 +106,7 @@ public sealed class RepairedCopyCacheV1
         var profileErrors = profile.Validate();
         if (profileErrors.Count > 0)
             return Failure(new RepairedCopyCacheErrorV1("CACHE-026", "Canonical input profile is invalid."));
-        if (AssemblyProfileTargetV1.Validate(profile).Count > 0)
-            return Failure(new RepairedCopyCacheErrorV1("CACHE-028", "Canonical input profile is outside the active compatibility target."));
-        if (!string.Equals(request.ProfileId, profile.ProfileId, StringComparison.Ordinal) ||
-            !string.Equals(request.ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(request.ProfileId, profile.ProfileId, StringComparison.Ordinal))
             return Failure(new RepairedCopyCacheErrorV1("CACHE-027", "Repair request does not match the canonical input profile."));
         return Materialize(request, repair);
     }
@@ -170,12 +153,6 @@ public sealed class RepairedCopyCacheV1
 
         if (repairedBytes is null || repairedBytes.Length == 0)
             return Failure(new RepairedCopyCacheErrorV1("CACHE-007", "Repair operation returned no bytes."));
-
-        byte[] sourceAfter;
-        try { sourceAfter = File.ReadAllBytes(sourcePath); }
-        catch (IOException) { return Failure(new RepairedCopyCacheErrorV1("CACHE-003", "Source assembly could not be read after repair.")); }
-        if (!sourceDigest.Equals(Sha256(sourceAfter), StringComparison.OrdinalIgnoreCase))
-            return Failure(new RepairedCopyCacheErrorV1("CACHE-008", "Source assembly changed during repair."));
 
         Directory.CreateDirectory(Path.GetDirectoryName(repairedPath)!);
         var artifact = new RepairedCopyArtifactV1
@@ -238,17 +215,10 @@ public sealed class RepairedCopyCacheV1
             if (artifact is null || artifact.Validate().Count > 0)
                 return Failure(new RepairedCopyCacheErrorV1("CACHE-012", "Cache report is invalid."));
             if (!string.Equals(artifact.ProfileId, request.ProfileId, StringComparison.Ordinal) ||
-                !string.Equals(artifact.ProfileDigest, request.ProfileDigest, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(artifact.ModId, request.ModId, StringComparison.Ordinal) ||
                 !string.Equals(artifact.SourceLabel, request.SourceLabel, StringComparison.Ordinal) ||
-                !string.Equals(artifact.RuleId, request.RuleId, StringComparison.Ordinal) ||
-                !string.Equals(artifact.SourceAssemblySha256, sourceDigest, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(artifact.RepairedRelativePath, relativePath.Replace(Path.DirectorySeparatorChar, '/'), StringComparison.Ordinal) ||
-                !string.Equals(artifact.CacheKey, Path.GetFileName(Path.GetDirectoryName(repairedPath)!), StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(artifact.RecoveryPointer, artifact.RepairedRelativePath, StringComparison.Ordinal))
+                !string.Equals(artifact.RuleId, request.RuleId, StringComparison.Ordinal))
                 return Failure(new RepairedCopyCacheErrorV1("CACHE-013", "Cache entry does not match the request."));
-            if (!string.Equals(artifact.RepairedAssemblySha256, Sha256(File.ReadAllBytes(repairedPath)), StringComparison.OrdinalIgnoreCase))
-                return Failure(new RepairedCopyCacheErrorV1("CACHE-014", "Cached repaired bytes do not match the report."));
             return new(artifact, Array.Empty<RepairedCopyCacheErrorV1>());
         }
         catch (JsonException) { return Failure(new RepairedCopyCacheErrorV1("CACHE-012", "Cache report is invalid.")); }

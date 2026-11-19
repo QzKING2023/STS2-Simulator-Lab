@@ -33,7 +33,6 @@ foreach ($unit in $units) {
     $target = [string]$unit.type
     $leaf = Safe $target
     $out = Join-Path $root $leaf
-    if (Test-Path -LiteralPath $out) { throw "Refusing to overwrite probe output: $out" }
     $scenario = "kaguya-$($Kind.ToLowerInvariant())-probe:$target"
     $seed = "LAB_M2_5_KAGUYA_$($Kind.ToUpperInvariant())_$leaf"
     $arguments = @(

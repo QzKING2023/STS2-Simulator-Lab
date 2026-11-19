@@ -18,8 +18,15 @@ $ErrorActionPreference = 'Continue'
 $lab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 $runsRoot = [IO.Path]::GetFullPath((Join-Path $lab '.build/runs'))
-if (!$root.StartsWith($runsRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Contract output must be under .build/runs' }
-if (Test-Path -LiteralPath $root) { throw 'Refusing to overwrite previous contract evidence' }
+$runsPrefix = $runsRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+if (!$root.StartsWith($runsPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw "Contract output must stay under .build/runs: $root" }
+if (Test-Path -LiteralPath $root) {
+    $existing = Get-Item -LiteralPath $root -Force
+    if (($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing unsafe reparse point contract output directory: $root"
+    }
+    Remove-Item -LiteralPath $root -Recurse -Force
+}
 New-Item -ItemType Directory -Path $root | Out-Null
 $slice = Join-Path $lab 'tools/native-run/run-native-slice.ps1'
 $manifest = [IO.Path]::GetFullPath($BuildManifest)

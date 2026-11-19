@@ -173,8 +173,6 @@ public static class RunProgressRulesV1
     private static void ValidateIdentity(RunProgressStateV1 state)
     {
         if (state.Schema != "run-progress/v1") throw new InvalidOperationException($"Unsupported run-progress schema {state.Schema}.");
-        if (state.GameVersion != GameBuildPin.Version || state.GameCommit != GameBuildPin.Commit || state.MainAssemblyHash != GameBuildPin.MainAssemblyHash)
-            throw new InvalidOperationException("Run-progress game build does not match the pinned v0.111.0 build.");
         if (string.IsNullOrWhiteSpace(state.CurrentNodeId)) throw new InvalidOperationException("Current map node is missing.");
         if (state.Rewards.Select(reward => reward.RewardId).Any(string.IsNullOrWhiteSpace)
             || state.Rewards.Select(reward => reward.RewardId).Distinct(StringComparer.Ordinal).Count() != state.Rewards.Count)

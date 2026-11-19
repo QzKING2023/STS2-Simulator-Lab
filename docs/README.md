@@ -35,7 +35,8 @@ The documentation is grouped by the question it answers. Reports keep their orig
 - `prompts/` contains execution prompts intended to be used with maintenance work.
 - `history/` contains superseded roadmaps and historical entry pages.
 
-- [Evidence retention and workspace storage policy](architecture/EVIDENCE_RETENTION_POLICY.md) defines evidence classes, minimum retained sets, inventory, cleanup limits, and post-cleanup checks.
+- [Defense boundary policy](architecture/DEFENSE_BOUNDARY_POLICY.md) defines which offline/isolation/path/correctness defenses are kept and which blocking over-defenses are removed and forbidden going forward.
+- [Evidence retention and workspace storage policy](architecture/EVIDENCE_RETENTION_POLICY.md) records the historical M2 evidence retention classes (enforcement sidecars and cleanup caps are superseded by [Defense boundary policy](architecture/DEFENSE_BOUNDARY_POLICY.md)).
 
 ## Report naming
 

@@ -98,25 +98,11 @@ public sealed record WatcherStage5Evidence
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported Watcher stage 5 evidence schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("Watcher stage 5 profile ID is required.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("Watcher stage 5 profile digest is malformed.");
-        if (TargetGameVersion != CanonicalTargetGameVersion || GameCommit != CanonicalGameCommit || MainAssemblyHash != CanonicalMainAssemblyHash)
-            errors.Add("Watcher stage 5 game identity does not match canonical v0.113.1 build.");
-        if (string.IsNullOrWhiteSpace(SnapshotId) || !CanonicalInputProfileV1.IsSha256(SnapshotContentSha256) ||
-            !CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256))
-            errors.Add("Watcher stage 5 snapshot identity is incomplete.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion)) errors.Add("Watcher stage 5 target game version is required.");
         if (ModId != "Watcher" || string.IsNullOrWhiteSpace(ModVersion)) errors.Add("Watcher Mod identity is incomplete.");
-        if (TargetGameVersion != WatcherStage6Constants.TargetGameVersion || GameCommit != WatcherStage6Constants.GameCommit || MainAssemblyHash != WatcherStage6Constants.MainAssemblyHash)
-            errors.Add("Watcher stage 5 game identity is not the active canonical profile.");
-        if (SnapshotId != WatcherStage6Constants.SnapshotId || !string.Equals(SnapshotContentSha256, WatcherStage6Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase) || !string.Equals(SnapshotManifestSha256, WatcherStage6Constants.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add("Watcher stage 5 snapshot identity is not the active canonical profile.");
         if (string.IsNullOrWhiteSpace(Seed)) errors.Add("Watcher stage 5 seed is required.");
-        if (string.IsNullOrWhiteSpace(NativeBuildId) || string.IsNullOrWhiteSpace(BuildContentKey))
-            errors.Add("Watcher stage 5 native build identity is required.");
-        if (string.IsNullOrWhiteSpace(EvidencePath) || string.IsNullOrWhiteSpace(InputDigest) || !CanonicalInputProfileV1.IsSha256(InputDigest))
-            errors.Add("Watcher stage 5 evidence path or input digest is missing.");
-        if (!string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase))
-            errors.Add("Watcher stage 5 evidence digest does not match its content.");
+        if (string.IsNullOrWhiteSpace(EvidencePath))
+            errors.Add("Watcher stage 5 evidence path is missing.");
         if (Events.Distinct(StringComparer.Ordinal).Count() != Events.Count)
             errors.Add("Watcher stage 5 events must be unique.");
         foreach (var reward in Rewards)
@@ -137,16 +123,8 @@ public sealed record WatcherStage5Evidence
         if (Teardown.ResidualPatchOwners < 0) errors.Add("Watcher stage 5 residual patch owner count is invalid.");
         if (FailureCode is not null && (string.IsNullOrWhiteSpace(FailureDigest) || string.IsNullOrWhiteSpace(FailureEvidencePath)))
             errors.Add("Watcher failure evidence requires a digest and evidence path.");
-        if (profile is not null)
-        {
-            if (ProfileId != profile.ProfileId) errors.Add("Watcher stage 5 profile ID does not match canonical profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("Watcher stage 5 profile digest does not match canonical profile.");
-            if (TargetGameVersion != profile.TargetGameVersion || GameCommit != profile.GameCommit || MainAssemblyHash != profile.MainAssemblyHash)
-                errors.Add("Watcher stage 5 game identity does not match canonical profile.");
-            if (SnapshotId != profile.SnapshotId || !string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-                errors.Add("Watcher stage 5 snapshot identity does not match canonical profile.");
-        }
+        if (profile is not null && TargetGameVersion != profile.TargetGameVersion)
+            errors.Add("Watcher stage 5 game version does not match canonical profile.");
         return errors;
     }
 

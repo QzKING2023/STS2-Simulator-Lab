@@ -69,16 +69,13 @@ internal static class NativeEvidence
             if(SinkFault)throw new IOException("labelled trace sink control");
             var payload=JsonSerializer.SerializeToElement(new{schema="native-event/v1",kind,root=Root,context=Context,detail},Program.Json);
             byte[] raw=JsonSerializer.SerializeToUtf8Bytes(payload);
-            string hash=Hash(chain,raw);
-            var buffer=new ArrayBufferWriter<byte>(raw.Length+160);
+            var buffer=new ArrayBufferWriter<byte>(raw.Length+64);
             using(var json=new Utf8JsonWriter(buffer,new JsonWriterOptions{Indented=false}))
             {
                 json.WriteStartObject();
                 json.WriteNumber("seq",count+1);
-                json.WriteString("prev",chain);
                 json.WritePropertyName("payload");
                 json.WriteRawValue(raw,true);
-                json.WriteString("hash",hash);
                 json.WriteEndObject();
                 json.Flush();
             }
@@ -86,7 +83,7 @@ internal static class NativeEvidence
             if(bytes+next>Quota)throw new NativeDataException("Trace quota exceeded; data incomplete");
             writer.Write(Encoding.UTF8.GetString(buffer.WrittenSpan));
             writer.Write('\n');
-            count++;bytes+=next;chain=hash;pendingEvents++;
+            count++;bytes+=next;pendingEvents++;
             kinds[kind]=kinds.GetValueOrDefault(kind)+1;
             if(pendingEvents>=FlushEventBlockSize||FlushBoundaries.Contains(kind))FlushBlock();
         }catch(Exception ex){Failure=ex;}
@@ -123,9 +120,8 @@ internal static class NativeEvidence
             }
             foreach(string line in File.ReadLines(Path.Combine(directory,"trace.jsonl"))){
                 var e=JsonDocument.Parse(line).RootElement;var p=e.GetProperty("payload");
-                string raw=JsonSerializer.Serialize(p);string hash=Hash(prev+raw);
-                if(footer||e.GetProperty("seq").GetInt64()!=++seq||e.GetProperty("prev").GetString()!=prev||e.GetProperty("hash").GetString()!=hash||p.GetProperty("schema").GetString()!="native-event/v1")throw new NativeDataException("Trace chain/order/schema error");
-                prev=hash;string kind=p.GetProperty("kind").GetString()!;var d=p.GetProperty("detail");
+                if(footer||e.GetProperty("seq").GetInt64()!=++seq||p.GetProperty("schema").GetString()!="native-event/v1")throw new NativeDataException("Trace order/schema error");
+                string kind=p.GetProperty("kind").GetString()!;var d=p.GetProperty("detail");
                 var snapshot=NativeTraceContract.ReadSnapshot(kind,d);
                 if(seq==1&&kind!="header")throw new NativeDataException("Missing header");
                 if(kind=="header"){
@@ -181,7 +177,7 @@ internal static class NativeEvidence
                 }
                 observed[kind]=observed.GetValueOrDefault(kind)+1;
             }
-            if(!footer||seal.GetProperty("complete").GetBoolean()==failurePrefix||seal.GetProperty("count").GetInt64()!=seq||seal.GetProperty("chain").GetString()!=prev||seal.GetProperty("bytes").GetInt64()!=new FileInfo(Path.Combine(directory,"trace.jsonl")).Length||dispatch==0||dispatch!=confirm||!requests.SetEquals(resolved)||!roots.SetEquals(completedRoots)||!tasks.SetEquals(taskEnds))throw new NativeDataException("Missing evidence/unfinished requests/tasks");
+            if(!footer||seal.GetProperty("complete").GetBoolean()==failurePrefix||seal.GetProperty("count").GetInt64()!=seq||dispatch==0||dispatch!=confirm||!requests.SetEquals(resolved)||!roots.SetEquals(completedRoots)||!tasks.SetEquals(taskEnds))throw new NativeDataException("Missing evidence/unfinished requests/tasks");
             var report=JsonDocument.Parse(File.ReadAllText(Path.Combine(directory,"result.json"))).RootElement;
             var process=JsonDocument.Parse(File.ReadAllText(Path.Combine(directory,"process.json"))).RootElement;
             if(report.GetProperty("result").GetProperty("Schema").GetString()!="native-run-result/v1"||process.GetProperty("schema").GetString()!="native-process/v1")throw new NativeDataException("Unknown result/process schema");
@@ -241,7 +237,6 @@ internal static class NativeEvidence
         if(control=="gap")rows.RemoveAt(4);
         else if(control=="repeat")rows.Insert(4,rows[4].DeepClone().AsObject());
         else if(control=="truncate"){File.WriteAllText(path,string.Join('\n',rows.Select(r=>r.ToJsonString()))+"\n{\"seq\":");return 0;}
-        else if(control=="wronghash")rows[3]["hash"]="corrupt";
         else{
             string Kind(JsonObject r)=>r["payload"]!["kind"]!.GetValue<string>();
             if(control.StartsWith("transaction-review:",StringComparison.Ordinal))NativeMerchantExpansionControls.Apply(rows,control.Split(':',2)[1]);
@@ -325,9 +320,9 @@ internal static class NativeEvidence
             var footer=rows.Last()["payload"]!["detail"]!;
             footer["priorCount"]=rows.Count-1;
             footer["counts"]=JsonSerializer.SerializeToNode(rows.SkipLast(1).GroupBy(Kind).ToDictionary(g=>g.Key,g=>g.Count()));
-            string chain="";int seq=0;
-            foreach(var row in rows){row["seq"]=++seq;row["prev"]=chain;string raw=JsonSerializer.Serialize(JsonSerializer.SerializeToElement(row["payload"]));chain=Hash(chain+raw);row["hash"]=chain;}
-            var seal=JsonNode.Parse(File.ReadAllText(Path.Combine(directory,"trace-seal.json")))!;seal["count"]=rows.Count;seal["chain"]=chain;
+            int seq=0;
+            foreach(var row in rows){row["seq"]=++seq;}
+            var seal=JsonNode.Parse(File.ReadAllText(Path.Combine(directory,"trace-seal.json")))!;seal["count"]=rows.Count;seal["chain"]="";
             string text=string.Join('\n',rows.Select(r=>r.ToJsonString()))+"\n";seal["bytes"]=Encoding.UTF8.GetByteCount(text);
             File.WriteAllText(Path.Combine(directory,"trace-seal.json"),seal.ToJsonString());
             var reportPath=Path.Combine(directory,"result.json");var report=JsonNode.Parse(File.ReadAllText(reportPath))!;

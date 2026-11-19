@@ -64,9 +64,6 @@ public static class NativeGameDifferentialImporter
         List<string> errors = [];
         if (evidence.Schema != "native-game-action-differential/v1")
             errors.Add($"Unsupported native differential schema {evidence.Schema}.");
-        if (evidence.GameVersion != GameBuildPin.Version || evidence.GameCommit != GameBuildPin.Commit
-            || evidence.MainAssemblyHash != GameBuildPin.MainAssemblyHash)
-            errors.Add("Native differential game build does not match the v0.111.0 pin.");
         if (string.IsNullOrWhiteSpace(evidence.CaptureMethod) || string.IsNullOrWhiteSpace(evidence.ScenarioId)
             || string.IsNullOrWhiteSpace(evidence.CharacterModelId) || string.IsNullOrWhiteSpace(evidence.EncounterModelId))
             errors.Add("Native differential capture or scenario metadata is incomplete.");

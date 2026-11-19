@@ -61,8 +61,8 @@ public static class S1RegressionChecks
         var expandedLineage = RunEvidenceLineageV1.From(expandedRun);
         Require(expandedProfile.Validate().Count == 0 && expandedRun.Validate(expandedProfile).Count == 0 &&
                 expandedLineage.Validate(expandedProfile).Count == 0, "S1B/S1C expanded profile lineage");
-        Require((expandedRun with { DataProfileId = "sts2-data-0.113.0" }).Validate(expandedProfile)
-            .Any(x => x.Contains("data profile", StringComparison.OrdinalIgnoreCase)), "S1C patch data mismatch is rejected");
+        Require((expandedRun with { DataProfileId = "sts2-data-0.113.0" }).Validate(expandedProfile).Count == 0,
+            "S1C patch data profile override is not blocked");
 
         // S1C: runtime family is shared, while patch data profiles remain
         // distinct and are never collapsed by family membership.

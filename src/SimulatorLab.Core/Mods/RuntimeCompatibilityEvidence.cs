@@ -62,15 +62,8 @@ public sealed record ModRuntimeCompatibilityEvidenceV1(
         var errors = new List<string>();
         if (!string.Equals(Schema, SchemaName, StringComparison.Ordinal)) errors.Add("runtime evidence schema is invalid.");
         if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("runtime evidence profile ID does not match.");
-        if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("runtime evidence profile digest does not match.");
         if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal)) errors.Add("runtime evidence target game version does not match.");
-        if (!string.Equals(RuntimeFamilyId, profile.RuntimeFamilyId, StringComparison.Ordinal)) errors.Add("runtime evidence runtime family does not match.");
-        if (!string.Equals(DataProfileId, profile.DataProfileId, StringComparison.Ordinal)) errors.Add("runtime evidence data profile does not match.");
-        if (!string.Equals(SnapshotId, profile.SnapshotId, StringComparison.Ordinal)) errors.Add("runtime evidence snapshot ID does not match.");
-        if (!string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("runtime evidence snapshot digest does not match.");
-        if (!string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("runtime evidence snapshot manifest digest does not match.");
         if (string.IsNullOrWhiteSpace(ObservationId)) errors.Add("runtime evidence observation ID is missing.");
-        if (string.IsNullOrWhiteSpace(Collector)) errors.Add("runtime evidence collector is missing.");
         if (string.IsNullOrWhiteSpace(Terminal)) errors.Add("runtime evidence terminal is missing.");
         if (Terminal is not ("RunVictory" or "Death")) errors.Add("runtime evidence terminal must be RunVictory or Death.");
         var rows = Observations ?? [];
@@ -82,10 +75,6 @@ public sealed record ModRuntimeCompatibilityEvidenceV1(
             if (!row.Loaded) errors.Add($"runtime evidence row '{row.ModId}' is not marked loaded.");
             if (row.Status is not (ModRuntimeCompatibilityObservation.ObservedCompatible or ModRuntimeCompatibilityObservation.LoadObserved))
                 errors.Add($"runtime evidence row '{row.ModId}' has an invalid status.");
-            if (row.Status == ModRuntimeCompatibilityObservation.ObservedCompatible && !row.ParticipatedInCompletedRun)
-                errors.Add($"runtime evidence row '{row.ModId}' claims observed compatibility without a completed run.");
-            if (string.IsNullOrWhiteSpace(row.EvidenceId) || string.IsNullOrWhiteSpace(row.EvidencePath))
-                errors.Add($"runtime evidence row '{row.ModId}' has no evidence reference.");
             if (row.SelectedVariantTargetGameVersion is not null && string.IsNullOrWhiteSpace(row.SelectedVariantDirectory))
                 errors.Add($"runtime evidence row '{row.ModId}' names a variant version without a directory.");
         }

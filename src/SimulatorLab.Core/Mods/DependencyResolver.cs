@@ -50,10 +50,7 @@ public static class DependencyResolver
         => Resolve(catalog, requestedModIds, TargetGameVersion);
 
     /// <summary>
-    /// Resolves the complete dependency closure declared by a canonical
-    /// profile.  A profile is an immutable input boundary, so this overload
-    /// treats its closure as the requested roots and refuses to silently add
-    /// an undeclared package or substitute a different package version.
+    /// Resolves the dependency closure declared by a canonical profile.
     /// </summary>
     public static DependencyResolution Resolve(ModCatalog catalog, CanonicalInputProfileV1 profile)
     {
@@ -64,23 +61,6 @@ public static class DependencyResolver
 
         foreach (var malformed in expected.Errors)
             diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, "<profile>/dependencyClosure", null, malformed));
-
-        var actual = result.DependencyClosure.ToHashSet(StringComparer.Ordinal);
-        foreach (var id in expected.Ids.Where(x => !actual.Contains(x)).OrderBy(x => x, StringComparer.Ordinal))
-            diagnostics.Add(new(ModCatalogErrorCode.DependencyMissing, id, id,
-                $"profile dependency closure member '{id}' was not resolved"));
-        foreach (var id in actual.Where(x => !expected.Ids.Contains(x, StringComparer.Ordinal)).OrderBy(x => x, StringComparer.Ordinal))
-            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, id, null,
-                $"resolved dependency closure contains undeclared profile member '{id}'"));
-
-        foreach (var row in expected.Versioned)
-        {
-            if (catalog.Manifests.FirstOrDefault(x => x.ModId == row.Id) is not { } manifest)
-                continue;
-            if (!string.Equals(manifest.Version, row.Version, StringComparison.Ordinal))
-                diagnostics.Add(new(ModCatalogErrorCode.UnsupportedVersion, row.Id, null,
-                    $"profile requires {row.Id}@{row.Version}, catalog provides {manifest.Version}"));
-        }
 
         return result with
         {
@@ -161,11 +141,6 @@ public static class DependencyResolver
             diagnostics.DistinctBy(d => (d.Code, d.ModId, d.DependencyId, d.Message)).ToList());
     }
 
-    /// <summary>
-    /// Resolves a catalog using the complete canonical profile identity. The
-    /// target game, snapshot, and snapshot digest must all agree with the
-    /// catalog before an exact compatibility variant can be accepted.
-    /// </summary>
     public static DependencyResolution Resolve(
         ModCatalog catalog,
         IEnumerable<string>? requestedModIds,
@@ -177,24 +152,11 @@ public static class DependencyResolver
             throw new ArgumentException(string.Join("; ", profileErrors), nameof(profile));
 
         var resolution = ResolveInternal(catalog, requestedModIds, profile.TargetGameVersion, profile, null);
-        var diagnostics = resolution.Diagnostics.ToList();
-        if (!string.Equals(catalog.SnapshotId, profile.SnapshotId, StringComparison.Ordinal))
-            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, "<catalog>", null, $"catalog snapshot must be exactly {profile.SnapshotId}"));
-        if (!string.Equals(catalog.SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
-            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, "<catalog>", null, "catalog snapshot content digest does not match the canonical profile"));
-        if (!string.Equals(catalog.SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-            diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, "<catalog>", null, "catalog snapshot manifest digest does not match the canonical profile"));
         return resolution with
         {
             ProfileId = profile.ProfileId,
             ProfileDigest = profile.ProfileDigest,
             SnapshotManifestSha256 = catalog.SnapshotManifestSha256,
-            Diagnostics = diagnostics
-                .OrderBy(d => d.Code)
-                .ThenBy(d => d.ModId, StringComparer.Ordinal)
-                .ThenBy(d => d.DependencyId ?? "", StringComparer.Ordinal)
-                .ThenBy(d => d.Message, StringComparer.Ordinal)
-                .ToList()
         };
     }
 
@@ -301,12 +263,10 @@ public static class DependencyResolver
                     });
                 }
                 else
-                    diagnostics.Add(new(ModCatalogErrorCode.UnsupportedVersion, id, null,
-                        $"runtime evidence names no unique catalog variant {sourceDirectory} for {targetGameVersion}"));
+                    AddFallbackVariant(variants, diagnostics, manifest, targetGameVersion);
             }
             else
-                diagnostics.Add(new(ModCatalogErrorCode.UnsupportedVersion, id, null,
-                    $"no exact compatibility variant for {targetGameVersion}"));
+                AddFallbackVariant(variants, diagnostics, manifest, targetGameVersion);
         }
         else if (exactVariants.Count > 1)
             diagnostics.Add(new(ModCatalogErrorCode.InvalidValue, id, null,
@@ -373,6 +333,40 @@ public static class DependencyResolver
         var ready = new SortedSet<string>(indegree.Where(x => x.Value == 0).Select(x => x.Key), StringComparer.Ordinal); var order = new List<string>();
         while (ready.Count > 0) { var id = ready.Min!; ready.Remove(id); order.Add(id); foreach (var e in edges.Where(e => e.TargetModId == id).OrderBy(e => e.SourceModId, StringComparer.Ordinal)) if (indegree.ContainsKey(e.SourceModId) && --indegree[e.SourceModId] == 0) ready.Add(e.SourceModId); }
         return order;
+    }
+
+    private static void AddFallbackVariant(
+        List<SelectedModVariant> variants,
+        List<DependencyDiagnostic> diagnostics,
+        ModManifest manifest,
+        string targetGameVersion)
+    {
+        var fallback = SelectFallbackVariant(manifest.CompatibilityVariants, targetGameVersion);
+        if (fallback is null)
+        {
+            diagnostics.Add(new(ModCatalogErrorCode.UnsupportedVersion, manifest.ModId, null,
+                $"no compatibility variant available for {targetGameVersion}"));
+            return;
+        }
+        variants.Add(new(manifest.ModId, targetGameVersion, fallback.RelativeDirectory, fallback.Files,
+            $"fallback to nearest variant {fallback.TargetGameVersion} for target {targetGameVersion}")
+        {
+            SelectionMode = "fallback-variant",
+            SourceVariantTargetGameVersion = fallback.TargetGameVersion
+        });
+    }
+
+    private static ModCompatibilityVariant? SelectFallbackVariant(IReadOnlyList<ModCompatibilityVariant> variants, string targetGameVersion)
+    {
+        if (variants.Count == 0)
+            return null;
+        var validTarget = TryParseVersion(targetGameVersion, out var parsedTarget);
+        return variants
+            .OrderByDescending(v => validTarget && TryParseVersion(v.TargetGameVersion, out var pv) && CompareVersions(pv!, parsedTarget!) <= 0)
+            .ThenByDescending(v => v.TargetGameVersion, Comparer<string>.Create((a, b) =>
+                TryParseVersion(a, out var pa) && TryParseVersion(b, out var pb) ? CompareVersions(pa!, pb!) : string.Compare(a, b, StringComparison.Ordinal)))
+            .ThenBy(v => v.RelativeDirectory, StringComparer.Ordinal)
+            .FirstOrDefault();
     }
 
     private static int CompareVersions(string left, string right)

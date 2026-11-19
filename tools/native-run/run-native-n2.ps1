@@ -2,7 +2,12 @@ param([Parameter(Mandatory)][string]$BuildManifest,[Parameter(Mandatory)][string
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $out=[IO.Path]::GetFullPath($OutputDirectory)
-if(!$out.StartsWith((Join-Path $root '.build/runs')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or (Test-Path $out)){throw 'Fresh Lab runs root required'}
+if(!$out.StartsWith((Join-Path $root '.build/runs')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Lab runs root required'}
+if(Test-Path -LiteralPath $out){
+ $outItem=Get-Item -LiteralPath $out -Force
+ if(($outItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw "Refusing to overwrite reparse point: $out"}
+ Remove-Item -LiteralPath $out -Recurse -Force
+}
 New-Item -ItemType Directory $out|Out-Null
 $m=Get-Content $BuildManifest -Raw|ConvertFrom-Json
 $dll=Join-Path (Split-Path ([IO.Path]::GetFullPath($BuildManifest))) 'bin/Release/net9.0/SimulatorLab.NativeRun.dll'
@@ -69,8 +74,8 @@ foreach($case in @('unknown-choice-field','missing-choice-file')){
  $r=Get-Content (Join-Path $bad 'result.json') -Raw|ConvertFrom-Json
  Check ($case+' InvalidAction') ($r.result.Stop-eq'InvalidAction')
 }
-# Controlled corruptions are isolated copies; semantic controls rebuild hashes so rejection is not just a hash check.
-foreach($control in @('gap','repeat','truncate','wronghash','dangling','missing-response','cleanup','emptyrng','inner-fault','wrong-exit','header-schema','seal-schema','result-schema','result-outcome','unknown-event','missing-state-field','missing-rng-field','null-run-rng','null-player-rng','null-event-rng','false-fixture-contract','missing-fixture-assertion','wrong-fixture-scenario','missing-history','missing-choice-return','wrong-choice-root','early-root-confirm','wrong-choice-object','wrong-returned-object','history-duplicate','history-reorder','missing-checkpoint','missing-root-request','wrong-task-root','process-origin','process-execution','mode-mismatch')){
+# Controlled corruptions are isolated copies; semantic controls update trace sequence/seals directly.
+foreach($control in @('gap','repeat','truncate','dangling','missing-response','cleanup','emptyrng','inner-fault','wrong-exit','header-schema','seal-schema','result-schema','result-outcome','unknown-event','missing-state-field','missing-rng-field','null-run-rng','null-player-rng','null-event-rng','false-fixture-contract','missing-fixture-assertion','wrong-fixture-scenario','missing-history','missing-choice-return','wrong-choice-root','early-root-confirm','wrong-choice-object','wrong-returned-object','history-duplicate','history-reorder','missing-checkpoint','missing-root-request','wrong-task-root','process-origin','process-execution','mode-mismatch')){
  $source=Join-Path $out $(if($control-in@('dangling','missing-response','false-fixture-contract','missing-fixture-assertion','wrong-fixture-scenario','missing-choice-return','wrong-choice-root','early-root-confirm','wrong-choice-object','wrong-returned-object')){'grid-1'}else{'slice-skip-1'})
  $copy=Join-Path $out ('control-'+$control);New-Item -ItemType Directory $copy|Out-Null
  foreach($f in @('trace.jsonl','trace-seal.json','result.json','process.json')){Copy-Item (Join-Path $source $f) $copy}

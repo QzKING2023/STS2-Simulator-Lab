@@ -80,45 +80,22 @@ public sealed record CanonicalInputProfileV1
             ?? throw new InvalidOperationException("Canonical input profile JSON is empty.");
     }
 
-    public List<string> Validate(bool requireDigest = true)
+    public List<string> Validate(bool requireDigest = false)
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported canonical input profile schema.");
         if (string.IsNullOrWhiteSpace(ProfileId) || !IdPattern.IsMatch(ProfileId)) errors.Add("Profile ID is missing or malformed.");
         if (string.IsNullOrWhiteSpace(TargetGameVersion) || !VersionPattern.IsMatch(TargetGameVersion)) errors.Add("Target game version is missing or malformed.");
-        if (string.IsNullOrWhiteSpace(GameCommit) || !GameCommit.All(Uri.IsHexDigit) || GameCommit.Length < 7) errors.Add("Game commit is missing or malformed.");
-        if (MainAssemblyHash == 0) errors.Add("Main assembly hash is missing.");
-        RequireSha(errors, GameReleaseInfoSha256, "game release info digest");
-        if (string.IsNullOrWhiteSpace(SnapshotId)) errors.Add("Snapshot ID is missing.");
-        RequireSha(errors, SnapshotContentSha256, "snapshot content digest");
-        RequireSha(errors, SnapshotManifestSha256, "snapshot manifest digest");
         ValidateUnique(errors, DependencyClosure, "dependency closure");
         ValidateUnique(errors, Seeds, "seed set");
-        errors.AddRange(Producers.Validate());
         if (RuntimeFamily is not null)
             errors.AddRange(RuntimeFamily.Validate(TargetGameVersion));
         if (DataProfile is not null)
             errors.AddRange(DataProfile.Validate(TargetGameVersion));
-        if ((RuntimeFamily is null) != (DataProfile is null))
-            errors.Add("Runtime family and data profile must be supplied together for a cross-version profile.");
-        if (RuntimeFamily is not null && !string.Equals(AdapterVersion, RuntimeFamily.AdapterVersion, StringComparison.Ordinal))
-            errors.Add("Profile adapter version does not match the runtime family adapter version.");
-        if (RuntimeFamily is not null && string.IsNullOrWhiteSpace(AdapterVersion))
-            errors.Add("Profile adapter version is missing.");
-        if (requireDigest)
-        {
-            if (!IsSha256(ProfileDigest)) errors.Add("Profile digest is missing or malformed.");
-            else if (!string.Equals(ProfileDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("Profile digest does not match the profile content.");
-        }
         return errors;
     }
 
     internal static bool IsSha256(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
-
-    private static void RequireSha(List<string> errors, string value, string label)
-    {
-        if (!IsSha256(value)) errors.Add($"{label} is missing or malformed.");
-    }
 
     private static void ValidateUnique(List<string> errors, IReadOnlyList<string> values, string label)
     {

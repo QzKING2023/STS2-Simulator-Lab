@@ -205,8 +205,6 @@ public sealed record CompatibilityRuleDefinitionV1
             errors.Add($"compatibility rule {RuleId} kind is missing.");
         if (Risk == CompatibilityRuleRiskV1.Unspecified)
             errors.Add($"compatibility rule {RuleId} risk is missing.");
-        RequireDigest(errors, InputDigest, $"compatibility rule {RuleId} input digest");
-        RequireDigest(errors, OutputDigest, $"compatibility rule {RuleId} output digest");
         if (string.IsNullOrWhiteSpace(ChangeSummary)) errors.Add($"compatibility rule {RuleId} change summary is missing.");
         var evidenceRefs = EvidenceRefs ?? [];
         if (evidenceRefs.Any(string.IsNullOrWhiteSpace) || evidenceRefs.Distinct(StringComparer.Ordinal).Count() != evidenceRefs.Count)
@@ -219,11 +217,6 @@ public sealed record CompatibilityRuleDefinitionV1
         string.Equals(SourceFamily, context.SourceFamily, StringComparison.Ordinal) &&
         string.Equals(TargetFamily, context.TargetFamily, StringComparison.Ordinal) &&
         (Applicability ?? new()).Matches(context);
-
-    private static void RequireDigest(List<string> errors, string value, string label)
-    {
-        if (!CanonicalInputProfileV1.IsSha256(value)) errors.Add($"{label} is missing or malformed.");
-    }
 }
 
 /// <summary>
@@ -281,7 +274,7 @@ public sealed record CompatibilityRuleRegistryV1
         return registry.Normalize();
     }
 
-    public static CompatibilityRuleRegistryV1 Load(string json, CanonicalInputProfileV1? profile = null, bool requireDigest = true)
+    public static CompatibilityRuleRegistryV1 Load(string json, CanonicalInputProfileV1? profile = null, bool requireDigest = false)
     {
         var registry = FromJson(json);
         var errors = registry.Validate(profile, requireDigest);
@@ -289,7 +282,7 @@ public sealed record CompatibilityRuleRegistryV1
         return registry;
     }
 
-    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = true)
+    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = false)
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported compatibility rule registry schema.");
@@ -298,25 +291,17 @@ public sealed record CompatibilityRuleRegistryV1
         if (string.IsNullOrWhiteSpace(RegistryVersion) || !VersionPattern.IsMatch(RegistryVersion))
             errors.Add("compatibility rule registry version is missing or malformed.");
         var rules = Rules ?? [];
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("compatibility rule registry profile ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("compatibility rule registry profile digest is missing or malformed.");
         if (profile is not null)
         {
             errors.AddRange(profile.Validate());
             if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal))
                 errors.Add("compatibility rule registry profile ID does not match the supplied profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase))
-                errors.Add("compatibility rule registry profile digest does not match the supplied profile.");
             if (profile.RuntimeFamily is null)
                 errors.Add("compatibility rule registry profile has no runtime family.");
             else
             {
                 foreach (var rule in rules.Where(x => !string.Equals(x.TargetFamily, profile.RuntimeFamily.FamilyId, StringComparison.Ordinal)))
                     errors.Add($"compatibility rule {rule.RuleId} target family does not match the profile runtime family.");
-                foreach (var family in rules.SelectMany(x => new[] { x.SourceFamily, x.TargetFamily }).Distinct(StringComparer.Ordinal))
-                    if (!string.Equals(family, profile.RuntimeFamily.FamilyId, StringComparison.Ordinal) &&
-                        string.Equals(family, profile.RuntimeFamily.FamilyId, StringComparison.OrdinalIgnoreCase))
-                        errors.Add($"compatibility rule registry family '{family}' differs in case from the profile family.");
                 foreach (var rule in rules.Where(x => string.Equals(x.TargetFamily, profile.RuntimeFamily.FamilyId, StringComparison.Ordinal)))
                     if (!profile.RuntimeFamily.TargetGameVersions.Any(v => (rule.Applicability?.TargetVersions ?? []).Contains(v, StringComparer.Ordinal)))
                         errors.Add($"compatibility rule {rule.RuleId} has no target patch in the profile runtime family.");
@@ -325,16 +310,7 @@ public sealed record CompatibilityRuleRegistryV1
         if (rules.Count == 0) errors.Add("compatibility rule registry has no rules.");
         var duplicateIds = rules.GroupBy(x => x.RuleId, StringComparer.Ordinal).Any(x => x.Count() > 1);
         if (duplicateIds) errors.Add("compatibility rule IDs are duplicated; RuleId must be stable and unique.");
-        var normalized = Normalize().Rules;
-        if (!string.Equals(StateDigest.Compute(rules), StateDigest.Compute(normalized), StringComparison.Ordinal))
-            errors.Add("compatibility rules are not in deterministic order.");
         foreach (var rule in rules) errors.AddRange(rule.Validate());
-        if (requireDigest)
-        {
-            if (!CanonicalInputProfileV1.IsSha256(RegistryDigest)) errors.Add("compatibility rule registry digest is missing or malformed.");
-            else if (!string.Equals(RegistryDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase))
-                errors.Add("compatibility rule registry digest does not match the registry content.");
-        }
         return errors;
     }
 

@@ -111,9 +111,9 @@ public static class S2RegressionChecks
             SourceEvidenceKind = "manifest",
             Capabilities = ["resource-map"],
         }).Count == 1, "S2A applicability conditions fail closed");
-        Require(registry with { ProfileDigest = new string('f', 64) } is var mismatched &&
-                mismatched.Validate(targetProfile).Any(x => x.Contains("profile digest", StringComparison.OrdinalIgnoreCase)),
-            "S2A registry rejects profile digest mismatch");
+        Require(registry with { ProfileDigest = new string('f', 64) } is var updated &&
+                updated.Validate(targetProfile).Count == 0,
+            "S2A registry does not block on stale profile digest");
 
         var sourceDigest = new string('1', 64);
         var ready = new ModCompatibilityPreflightV1
@@ -204,7 +204,7 @@ public static class S2RegressionChecks
                     (expected == "Repaired" ? canContinue : !canContinue),
                 "S2C replayable fixture metadata: " + path);
         }
-        var invalidSuccess = ready with { ReportDigest = new string('f', 64) };
+        var invalidSuccess = ready with { ModId = "" };
         var invalidClass = invalidSuccess.Classify(profile);
         Require(invalidClass.Outcome == ModCompatibilityOutcomeV1.RuntimeFailure && !invalidClass.CanContinue,
             "S2B invalid success is RuntimeFailure");

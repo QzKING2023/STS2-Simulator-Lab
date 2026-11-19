@@ -388,16 +388,6 @@ public static class MinionStage9Adapter
     private static void ValidateFixedInputs(MinionStage9Request request, ModCatalog catalog,
         DependencyResolution resolution, List<AdapterErrorRecord> errors)
     {
-        if (catalog.SnapshotId != MinionStage9Constants.SnapshotId)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion,
-                MinionStage9Constants.ShadowverseModId, "/snapshotDirectory", "snapshot identity drifted"));
-        if (!string.Equals(catalog.SnapshotContentSha256, MinionStage9Constants.SnapshotContentSha256,
-                StringComparison.OrdinalIgnoreCase))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError,
-                MinionStage9Constants.ShadowverseModId, "/snapshotContentSha256", "fixed snapshot content hash does not match"));
-        if (catalog.TargetGameVersion != MinionStage9Constants.TargetGameVersion)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion,
-                MinionStage9Constants.ShadowverseModId, "/targetGameVersion", "target game version must be exactly 0.111.0"));
         errors.AddRange(catalog.Errors.Select(x => AdapterErrorRecord.Create(MapError(x.Code),
             MinionStage9Constants.ShadowverseModId, x.Path, x.Message, "stage9/catalog")));
         var shadowverse = catalog.Manifests.FirstOrDefault(x => x.ModId == MinionStage9Constants.ShadowverseModId);
@@ -408,20 +398,7 @@ public static class MinionStage9Adapter
             !resolution.DependencyClosure.Contains(MinionStage9Constants.RitsuLibId))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing,
                 MinionStage9Constants.ShadowverseModId, "/dependencies",
-                "Shadowverse exact RitsuLib + MinionLib dependency closure is unavailable", "stage9/dependency-closure"));
-        else
-        {
-            if (shadowverse.Source.WorkshopId != MinionStage9Constants.ShadowverseWorkshopId || shadowverse.Version != MinionStage9Constants.ShadowverseVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.ShadowverseModId, "/identity", "Shadowverse identity does not match fixed snapshot"));
-            if (minion.Source.WorkshopId != MinionStage9Constants.MinionWorkshopId || minion.Version != MinionStage9Constants.MinionLibVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.MinionLibId, "/identity", "MinionLib identity does not match fixed snapshot"));
-            if (ritsu.Source.WorkshopId != MinionStage9Constants.RitsuWorkshopId || ritsu.Version != MinionStage9Constants.RitsuLibVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.RitsuLibId, "/identity", "RitsuLib identity does not match fixed snapshot"));
-            if (!resolution.SelectedVariants.Any(x => x.ModId == MinionStage9Constants.RitsuLibId && x.RelativeDirectory == "compat/0.111.0"))
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, MinionStage9Constants.RitsuLibId, "/compatibility", "RitsuLib must select compat/0.111.0 exactly"));
-            if (minion.MinimumGameVersion is { } minGame && CompareVersions(minGame, MinionStage9Constants.TargetGameVersion) > 0)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, MinionStage9Constants.MinionLibId, "/min_game_version", "MinionLib minimum game version exceeds target"));
-        }
+                "Shadowverse RitsuLib + MinionLib dependency closure is unavailable", "stage9/dependency-closure"));
         if (string.IsNullOrWhiteSpace(request.Seed))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, MinionStage9Constants.ShadowverseModId, "/seed", "fixed seed is required"));
         if (request.Actions is null || request.Actions.Count == 0)
@@ -441,10 +418,6 @@ public static class MinionStage9Adapter
             AddUnsupported(errors, MinionStage9Constants.ShadowverseModId, "/runtime", probe.FailureMessage ?? "native runtime unavailable", probe.FailureCode ?? "stage9/native-runtime");
         if (probe.Schema != MinionStage9Constants.ProbeSchema)
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidFormat, MinionStage9Constants.ShadowverseModId, "/probe/schema", "unexpected Minion runtime probe schema"));
-        if (probe.TargetGameVersion != MinionStage9Constants.TargetGameVersion)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, MinionStage9Constants.ShadowverseModId, "/probe/targetGameVersion", "runtime probe target must be exactly 0.111.0"));
-        if (probe.SnapshotId != MinionStage9Constants.SnapshotId)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.ShadowverseModId, "/probe/snapshotId", "runtime probe snapshot identity does not match"));
         if (probe.Seed != request.Seed)
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DeterminismMismatch, MinionStage9Constants.ShadowverseModId, "/probe/seed", "runtime probe seed does not match fixed action script", "stage9/seed"));
         if (string.IsNullOrWhiteSpace(probe.NativeBuildId) || string.IsNullOrWhiteSpace(probe.BuildContentKey))

@@ -1,5 +1,7 @@
 # Native build storage policy
 
+> **Updated by [Defense Boundary Policy](DEFENSE_BOUNDARY_POLICY.md):** `tools/native-run/build-native-run.ps1` now supports `-Force` overwrite under `-OutputRoot`, removes hardcoded `sts2.dll` / `v0.111.0` / `41cef1ea` / solver / cache SHA-256 locks, and `cleanup-workspace.ps1` drops doc/run reference scanning and hard size/count blocks while keeping `.build/` containment and reparse-point safety.
+
 This policy describes how `tools/native-run/build-native-run.ps1` (script
 version `native-build-run/v3`, log format `native-build-run-log/v1`) generates
 and retains build outputs, and how those outputs relate to the three maintenance

@@ -117,8 +117,8 @@ def main():
   d=O/f'control-{i:03d}';d.mkdir();(d/'.copy-for-control').write_text('natural run production control','utf-8')
   for fn in ['trace.jsonl','trace-seal.json','result.json','process.json']:locks[str(source/fn)]=sha(source/fn);shutil.copy2(source/fn,d/fn)
   rr=trace(d);mut(rr);(d/'trace.jsonl').write_text('\n'.join(json.dumps(x,ensure_ascii=False) for x in rr)+'\n','utf-8')
-  q=subprocess.run(['pwsh','-NoProfile','-File',str(R/'tools/native-run/reseal-native-control.ps1'),'-Directory',str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(q.stdout+q.stderr)
-  v=subprocess.run(['dotnet',str(D),'--review',str(d)],capture_output=True,timeout=60);msg=(v.stdout+v.stderr).decode('utf-8','replace');(d/'production-review.log').write_text(msg,'utf-8');ok=q.returncode==0 and v.returncode==expected and 'Trace chain/order/schema' not in msg
+  q=subprocess.run(['python',str(R/'tools/native-run/resequence_control.py'),str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(q.stdout+q.stderr)
+  v=subprocess.run(['dotnet',str(D),'--review',str(d)],capture_output=True,timeout=60);msg=(v.stdout+v.stderr).decode('utf-8','replace');(d/'production-review.log').write_text(msg,'utf-8');ok=q.returncode==0 and v.returncode==expected and 'Trace order/schema' not in msg
   controls.append(dict(name=name,directory=d.name,expected=expected,rawExit=v.returncode,passed=ok,message=msg));ck(name,ok,msg)
  ck('original sources preserved',all(sha(Path(p))==h for p,h in locks.items()));wr('original-lock.json',locks);wr('controls.json',controls)
  wr('summary.json',dict(buildId=rd(M)['buildId'],processCount=len(processes),processes=processes,checkCount=len(checks),checks=checks,controls=len(controls),failures=[x for x in checks if not x['passed']],scope='natural first Boss, original next-act task and first Ancient decision; choice not taken; not full run'))

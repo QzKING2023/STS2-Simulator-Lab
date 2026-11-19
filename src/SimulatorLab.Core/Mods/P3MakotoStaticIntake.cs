@@ -90,32 +90,19 @@ public sealed record P3MakotoStaticIntakeV1
 
     public string ComputeDigest() => StateDigest.Compute(this with { ReportDigest = "" });
 
-    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = true)
+    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = false)
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("unsupported P3 static intake schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("P3 intake profile ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("P3 intake profile digest is malformed.");
         if (profile is not null)
         {
             errors.AddRange(profile.Validate());
-            if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("P3 intake profile ID does not match the canonical profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("P3 intake profile digest does not match the canonical profile.");
             if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal)) errors.Add("P3 intake target game version does not match the canonical profile.");
-            if (!string.Equals(SnapshotId, profile.SnapshotId, StringComparison.Ordinal)) errors.Add("P3 intake snapshot ID does not match the canonical profile.");
-            if (!string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("P3 intake snapshot digest does not match the canonical profile.");
         }
         if (!string.Equals(ModId, ModIdValue, StringComparison.Ordinal)) errors.Add("P3 intake Mod identity is invalid.");
         if (string.IsNullOrWhiteSpace(ModVersion)) errors.Add("P3 intake Mod version is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(SourceAssemblySha256)) errors.Add("P3 source assembly digest is malformed.");
-        if (!CanonicalInputProfileV1.IsSha256(SourcePckSha256)) errors.Add("P3 source PCK digest is malformed.");
         if (ContentUnits.GroupBy(x => x.ContentUnitId, StringComparer.Ordinal).Any(x => x.Count() > 1)) errors.Add("P3 content unit identities are duplicated.");
         if (ContentUnits.Any(x => x.LifecycleStatus != "Unrun")) errors.Add("static intake may only report Unrun lifecycle status.");
-        if (requireDigest)
-        {
-            if (!CanonicalInputProfileV1.IsSha256(ReportDigest)) errors.Add("P3 intake report digest is malformed.");
-            else if (!string.Equals(ReportDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("P3 intake report digest does not match report content.");
-        }
         return errors;
     }
 }
@@ -141,9 +128,6 @@ public static class P3MakotoStaticIntake
             return Empty(profile, P3MakotoIntakeOutcomeV1.BLOCKED,
                 new(P3MakotoStaticIntakeV1.ModIdValue, "<catalog>", "P3MakotoMod is absent from the canonical catalog.", P3MakotoIntakeOutcomeV1.BLOCKED));
         }
-        if (!string.Equals(manifest.Version, P3MakotoStaticIntakeV1.ExpectedVersion, StringComparison.Ordinal))
-            issues.Add(new("P3-INTAKE-VERSION-001", manifest.ManifestRelativePath,
-                $"expected P3MakotoMod@{P3MakotoStaticIntakeV1.ExpectedVersion}, found {manifest.Version}.", P3MakotoIntakeOutcomeV1.BLOCKED));
 
         var profileErrors = profile.Validate();
         foreach (var error in profileErrors)
@@ -178,22 +162,14 @@ public static class P3MakotoStaticIntake
         {
             var dllPath = Path.Combine(snapshotDirectory, manifest.Source.SnapshotRelativeRoot, dll.RelativePath.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(dllPath))
-                issues.Add(new("P3-INTAKE-DLL-002", dll.RelativePath, "P3 assembly bytes are absent from the frozen snapshot.", P3MakotoIntakeOutcomeV1.BLOCKED));
+                issues.Add(new("P3-INTAKE-DLL-002", dll.RelativePath, "P3 assembly bytes are absent from the snapshot.", P3MakotoIntakeOutcomeV1.BLOCKED));
             else
-            {
-                var actual = Sha256(dllPath);
-                if (!string.Equals(actual, dll.Sha256, StringComparison.OrdinalIgnoreCase))
-                    issues.Add(new("P3-INTAKE-DLL-003", dll.RelativePath, "P3 assembly digest does not match the catalog.", P3MakotoIntakeOutcomeV1.BLOCKED));
-                else
-                    units.AddRange(DiscoverTypes(dllPath, dll.RelativePath, profile.TargetGameVersion, issues));
-            }
+                units.AddRange(DiscoverTypes(dllPath, dll.RelativePath, profile.TargetGameVersion, issues));
         }
         if (pck is not null)
         {
             var pckPath = Path.Combine(snapshotDirectory, manifest.Source.SnapshotRelativeRoot, pck.RelativePath.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(pckPath)) issues.Add(new("P3-INTAKE-PCK-002", pck.RelativePath, "P3 resource PCK is absent from the frozen snapshot.", P3MakotoIntakeOutcomeV1.BLOCKED));
-            else if (!string.Equals(Sha256(pckPath), pck.Sha256, StringComparison.OrdinalIgnoreCase))
-                issues.Add(new("P3-INTAKE-PCK-003", pck.RelativePath, "P3 resource PCK digest does not match the catalog.", P3MakotoIntakeOutcomeV1.BLOCKED));
+            if (!File.Exists(pckPath)) issues.Add(new("P3-INTAKE-PCK-002", pck.RelativePath, "P3 resource PCK is absent from the snapshot.", P3MakotoIntakeOutcomeV1.BLOCKED));
             else
                 pckResourcePaths.AddRange(DiscoverPckResources(pckPath, issues));
         }

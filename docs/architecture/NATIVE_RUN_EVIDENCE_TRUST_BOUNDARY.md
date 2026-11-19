@@ -1,5 +1,7 @@
 # 原生流程证据的信任边界与分层验收
 
+> **边界更新说明（见 [Defense Boundary Policy](DEFENSE_BOUNDARY_POLICY.md)）：** 本项目已移除硬编码版本/文件哈希锁、逐行 `trace.jsonl` SHA-256 哈希链（`prev`/`hash` / `reseal-native-control.ps1` / `wronghash`）以及 Harmony `patchStamp` 静态抛错；仅保留无 UI / `MemorySaveStore` / Steam 与 Sentry 隔离、真实战斗状态与 `StateDigest` 比对、以及基于 `seq` 与结构schema 的生命周期检查。下文作为早期 M1 设计背景保留。
+
 本约定用于 M1 内部控制器和生产检查器，不是公开 Mod API。
 
 ## 信任什么

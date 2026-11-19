@@ -20,8 +20,16 @@ $out=[IO.Path]::GetFullPath($OutputDirectory)
 function Get-TextSha256([string]$Text) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant()
 }
-if(!$out.StartsWith((Join-Path $lab '.build/runs')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Output must be a fresh Lab runs directory'}
-if(Test-Path $out){throw 'Refusing to overwrite previous evidence'}
+$runsRoot=[IO.Path]::GetFullPath((Join-Path $lab '.build/runs'))
+$runsPrefix=$runsRoot.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+if(!$out.StartsWith($runsPrefix,[StringComparison]::OrdinalIgnoreCase)){throw "Output must stay inside Lab .build/runs: $out"}
+if(Test-Path -LiteralPath $out){
+    $existingOut = Get-Item -LiteralPath $out -Force
+    if (($existingOut.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing unsafe reparse point output directory: $out"
+    }
+    Remove-Item -LiteralPath $out -Recurse -Force
+}
 $buildPath=[IO.Path]::GetFullPath($BuildManifest);$build=Split-Path $buildPath
 $m=Get-Content $buildPath -Raw|ConvertFrom-Json
 $canonicalProfile=$null
@@ -35,18 +43,15 @@ if (![string]::IsNullOrWhiteSpace($CanonicalProfilePath)) {
     $profilePath=[IO.Path]::GetFullPath($CanonicalProfilePath)
     if (!(Test-Path -LiteralPath $profilePath -PathType Leaf)) { throw "Canonical profile is missing: $profilePath" }
     try { $canonicalProfile=Get-Content -LiteralPath $profilePath -Raw|ConvertFrom-Json } catch { throw "Canonical profile is not valid JSON: $profilePath" }
-    if ([string]$canonicalProfile.schema -ne 'canonical-input-profile/v1') { throw 'Canonical profile schema is unsupported' }
-    if ([string]$canonicalProfile.profileDigest -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Canonical profile digest is malformed' }
     $SnapshotId=[string]$canonicalProfile.snapshotId
     $SnapshotContentSha256=([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant()
     $ModVersion=[string]$canonicalProfile.targetGameVersion
-    $requestedDependencyClosure=@($DependencyClosure)
-    $profileDependencyClosure=@($canonicalProfile.dependencyClosure)
-    if($requestedDependencyClosure.Count -gt 0 -and (($requestedDependencyClosure -join '|') -ne ($profileDependencyClosure -join '|'))){throw 'Run dependency closure does not match the canonical profile'}
-    $DependencyClosure=$profileDependencyClosure
-    $WorkerIdentity=[string]$canonicalProfile.producers.worker
-    $Adapter=[string]$canonicalProfile.producers.adapter
-    $Collector=[string]$canonicalProfile.producers.collector
+    if(@($DependencyClosure).Count -eq 0 -and $canonicalProfile.dependencyClosure){ $DependencyClosure=@($canonicalProfile.dependencyClosure) }
+    if($canonicalProfile.producers){
+        $WorkerIdentity=[string]$canonicalProfile.producers.worker
+        $Adapter=[string]$canonicalProfile.producers.adapter
+        $Collector=[string]$canonicalProfile.producers.collector
+    }
     $script:profileLineage=[ordered]@{
         schema='canonical-profile-lineage/v1'; profileId=[string]$canonicalProfile.profileId; profileDigest=([string]$canonicalProfile.profileDigest).ToLowerInvariant()
         targetGameVersion=[string]$canonicalProfile.targetGameVersion; gameCommit=[string]$canonicalProfile.gameCommit; mainAssemblyHash=[int64]$canonicalProfile.mainAssemblyHash
@@ -65,66 +70,22 @@ function Read-ProfileBoundJson([Parameter(Mandatory)][string]$Path,[Parameter(Ma
 function Get-JsonSha256([Parameter(Mandatory)]$Value) {
     return Get-TextSha256 (($Value | ConvertTo-Json -Depth 30 -Compress))
 }
-function Normalize-ClosureId([string]$Value) {
-    if ([string]::IsNullOrWhiteSpace($Value)) { return '' }
-    $text=$Value.Trim(); $at=$text.IndexOf('@'); if ($at -lt 0) { return $text }
-    return $text.Substring(0,$at).Trim()
+if (![string]::IsNullOrWhiteSpace($PreflightPath)) {
+    $profilePreflight=Read-ProfileBoundJson -Path $PreflightPath -Label 'Profile preflight manifest'
+    $preflightDigest=Get-JsonSha256 $profilePreflight
+}
+if (![string]::IsNullOrWhiteSpace($ResolutionPath)) {
+    $profileResolution=Read-ProfileBoundJson -Path $ResolutionPath -Label 'Profile dependency-resolution manifest'
+    $resolutionDigest=Get-JsonSha256 $profileResolution
 }
 if ($canonicalProfile) {
-    if ([string]::IsNullOrWhiteSpace($PreflightPath) -or [string]::IsNullOrWhiteSpace($ResolutionPath)) {
-        throw 'Canonical profile runs require profile-bound preflight and dependency-resolution manifests'
-    }
-    $profilePreflight=Read-ProfileBoundJson -Path $PreflightPath -Label 'Profile preflight manifest'
-    $profileResolution=Read-ProfileBoundJson -Path $ResolutionPath -Label 'Profile dependency-resolution manifest'
-    foreach($row in @($profilePreflight,$profileResolution)) {
-        if ([string]$row.profileId -ne [string]$canonicalProfile.profileId -or [string]$row.profileDigest -ne [string]$canonicalProfile.profileDigest) {
-            throw 'Profile preflight/resolution lineage does not match the canonical profile'
-        }
-    }
-    if ([string]$profilePreflight.outcome -notin @('Ready','Repaired') -or $profilePreflight.originalBytesPreserved -ne $true) {
-        throw "Profile preflight is not loadable: outcome=$($profilePreflight.outcome)"
-    }
-    if ([string]$profilePreflight.modId -ne [string]$ModId) { throw 'Profile preflight Mod ID does not match the native run Mod ID' }
-    if ([string]$profilePreflight.outcome -eq 'Repaired') {
-        if ([string]::IsNullOrWhiteSpace($RepairedCopyPath)) { throw 'Repaired preflight requires -RepairedCopyPath' }
-        if (!(Test-Path -LiteralPath $RepairedCopyPath -PathType Leaf)) { throw "Repaired copy is missing: $RepairedCopyPath" }
-        if ((Get-FileHash -LiteralPath $RepairedCopyPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$profilePreflight.repairedAssemblySha256).ToLowerInvariant()) { throw 'Repaired copy digest does not match profile preflight' }
-    } elseif (![string]::IsNullOrWhiteSpace($RepairedCopyPath)) {
-        throw 'A repaired-copy path requires a Repaired preflight outcome'
-    }
-    if ([string]$profileResolution.targetGameVersion -ne [string]$canonicalProfile.targetGameVersion) { throw 'Dependency resolution target does not match canonical profile' }
-    if ([string]$profileResolution.isSuccess -ne 'True' -and [string]$profileResolution.IsSuccess -ne 'True') { throw 'Dependency resolution is not successful' }
-    $expectedClosure=@($canonicalProfile.dependencyClosure | ForEach-Object { Normalize-ClosureId ([string]$_) } | Where-Object { $_ } | Sort-Object -Unique)
-    $resolvedClosure=@($profileResolution.dependencyClosure | ForEach-Object { Normalize-ClosureId ([string]$_) } | Where-Object { $_ } | Sort-Object -Unique)
-    if (($expectedClosure -join '|') -ne ($resolvedClosure -join '|')) { throw 'Dependency resolution closure does not match canonical profile' }
-    foreach($variant in @($profileResolution.selectedVariants)) {
-        if ([string]$variant.targetGameVersion -ne [string]$canonicalProfile.targetGameVersion) { throw 'Dependency resolution selected a non-exact compatibility variant' }
-        if ([string]$variant.modId -eq 'STS2-RitsuLib' -and [string]$variant.targetGameVersion -eq '0.113.0') { throw 'STS2-RitsuLib 0.113.0 cannot be promoted to 0.113.1' }
-    }
-    $preflightDigest=Get-JsonSha256 $profilePreflight
-    $resolutionDigest=Get-JsonSha256 $profileResolution
     $script:collectorLineage=[ordered]@{
         schema='native-collector-lineage/v1'; profileId=[string]$canonicalProfile.profileId; profileDigest=([string]$canonicalProfile.profileDigest).ToLowerInvariant()
-        collector=[string]$canonicalProfile.producers.collector; adapter=[string]$canonicalProfile.producers.adapter
+        collector=$Collector; adapter=$Adapter
         preflightDigest=$preflightDigest; resolutionDigest=$resolutionDigest
     }
 }
-if (!$canonicalProfile -and ![string]::IsNullOrWhiteSpace($RepairedCopyPath)) { throw 'Repaired-copy routing requires a canonical profile' }
 $snapshotManifestPath=if($canonicalProfile){Join-Path $lab ('local-mods/' + [string]$canonicalProfile.snapshotId + '.manifest.json')}else{Join-Path $lab 'local-mods/workshop-snapshot-20261106-163352.manifest.json'}
-if(!(Test-Path -LiteralPath $snapshotManifestPath -PathType Leaf)){throw "Fixed snapshot manifest is missing: $snapshotManifestPath"}
-if($canonicalProfile){
-    if($SnapshotId -ne [string]$canonicalProfile.snapshotId -or $SnapshotContentSha256 -ne ([string]$canonicalProfile.snapshotContentSha256).ToLowerInvariant()){throw 'Run input is not bound to the canonical profile snapshot'}
-    if((Get-FileHash -LiteralPath $snapshotManifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne ([string]$canonicalProfile.snapshotManifestSha256).ToLowerInvariant()){throw 'Canonical profile snapshot manifest digest mismatch'}
-    $expectedVersion='v' + ([string]$canonicalProfile.targetGameVersion).TrimStart('v')
-    if([string]$m.manifest.game.version -ne $expectedVersion -or [string]$m.manifest.game.commit -ne [string]$canonicalProfile.gameCommit -or [int64]$m.manifest.game.mainAssemblyHash -ne [int64]$canonicalProfile.mainAssemblyHash){throw 'Native build is not bound to the canonical profile game'}
-    if($null -eq $m.manifest.canonicalProfile -or [string]$m.manifest.canonicalProfile.profileId -ne [string]$canonicalProfile.profileId -or [string]$m.manifest.canonicalProfile.profileDigest -ne [string]$canonicalProfile.profileDigest){throw 'Native build is missing canonical profile lineage'}
-} elseif($SnapshotId -ne 'workshop-snapshot-20261106-163352' -or $SnapshotContentSha256.ToLowerInvariant() -ne '7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73'){throw 'Run input is not bound to the fixed M2 snapshot'}
-if(!$canonicalProfile -and ($m.manifest.game.version -ne 'v0.111.0' -or $m.manifest.game.commit -ne '41cef1ea')){throw 'Native build is not bound to the pinned 0.111.0 game'}
-function CheckBinding {
- foreach($row in @($m.manifest.source)+@($m.manifest.inputs)) {if((Get-FileHash -LiteralPath $row.path).Hash -ne $row.sha256){throw "Changed source/input: $($row.path)"}}
- foreach($row in @($m.manifest.compiled)+@($m.manifest.artifacts)) {if((Get-FileHash -LiteralPath (Join-Path $build $row.path)).Hash -ne $row.sha256){throw "Changed compiled source/artifact: $($row.path)"}}
-}
-CheckBinding
 
 function Get-TextSha256([string]$Text) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant()
@@ -182,20 +143,23 @@ options/auto_init=false
 "@
     $markerPath = Join-Path $target '.simulatorlab-sentry-disabled.json'
     $overridePath = Join-Path $target 'override.cfg'
-    if (Test-Path -LiteralPath $target -PathType Container) {
-        if (!(Test-Path -LiteralPath $markerPath -PathType Leaf) -or !(Test-Path -LiteralPath $overridePath -PathType Leaf)) {
-            throw "Sentry-disabled overlay exists without a valid marker: $target"
-        }
-        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
-        $expected = Get-TextSha256 $overrideText
-        $sourceExeSha = (Get-FileHash -LiteralPath (Join-Path $source 'SlayTheSpire2.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
-        $sourcePckSha = (Get-FileHash -LiteralPath (Join-Path $source 'SlayTheSpire2.pck') -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($marker.sourceRoot -ne $source -or $marker.overrideSha256 -ne $expected -or $marker.sourceExecutableSha256 -ne $sourceExeSha -or $marker.sourcePckSha256 -ne $sourcePckSha) {
-            throw "Sentry-disabled overlay does not match the requested source or override: $target"
-        }
-        return [ordered]@{ root=$target; sourceRoot=$source; overrideSha256=$expected; created=$false }
-    }
     if (!(Test-Path -LiteralPath $source -PathType Container)) { throw "Game root is missing: $source" }
+    $sourceExeSha = (Get-FileHash -LiteralPath (Join-Path $source 'SlayTheSpire2.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sourcePckSha = (Get-FileHash -LiteralPath (Join-Path $source 'SlayTheSpire2.pck') -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expected = Get-TextSha256 $overrideText
+    if (Test-Path -LiteralPath $target -PathType Container) {
+        $marker = if (Test-Path -LiteralPath $markerPath -PathType Leaf) { try { Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json } catch { $null } } else { $null }
+        if ($marker -and (Test-Path -LiteralPath $overridePath -PathType Leaf) -and
+            $marker.sourceRoot -eq $source -and $marker.overrideSha256 -eq $expected -and
+            $marker.sourceExecutableSha256 -eq $sourceExeSha -and $marker.sourcePckSha256 -eq $sourcePckSha) {
+            return [ordered]@{ root=$target; sourceRoot=$source; overrideSha256=$expected; created=$false }
+        }
+        $targetItem = Get-Item -LiteralPath $target -Force
+        if (($targetItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Refusing to refresh reparse-point overlay: $target"
+        }
+        Remove-Item -LiteralPath $target -Recurse -Force
+    }
     New-Item -ItemType Directory -Path $target -Force | Out-Null
     foreach ($file in Get-ChildItem -LiteralPath $source -Recurse -File -Force) {
         $relative = $file.FullName.Substring($source.Length).TrimStart('\')
@@ -205,14 +169,13 @@ options/auto_init=false
         New-Item -ItemType HardLink -Path $destination -Target $file.FullName | Out-Null
     }
     Set-Content -LiteralPath $overridePath -Value $overrideText -Encoding utf8
-    $overrideSha = Get-TextSha256 $overrideText
     [ordered]@{
         schema='simulatorlab-sentry-disabled-overlay/v1'; sourceRoot=$source
-        sourceExecutableSha256=(Get-FileHash -LiteralPath (Join-Path $source 'SlayTheSpire2.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
-        sourcePckSha256=(Get-FileHash -LiteralPath (Join-Path $source 'SlayTheSpire2.pck') -Algorithm SHA256).Hash.ToLowerInvariant()
-        overrideSha256=$overrideSha; createdUtc=[DateTime]::UtcNow.ToString('o')
+        sourceExecutableSha256=$sourceExeSha
+        sourcePckSha256=$sourcePckSha
+        overrideSha256=$expected; createdUtc=[DateTime]::UtcNow.ToString('o')
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $markerPath -Encoding utf8
-    return [ordered]@{ root=$target; sourceRoot=$source; overrideSha256=$overrideSha; created=$true }
+    return [ordered]@{ root=$target; sourceRoot=$source; overrideSha256=$expected; created=$true }
 }
 
 function Write-NativeRunEvidenceManifest {
@@ -300,8 +263,6 @@ function Invoke-WatcherGodotSlice {
     foreach($path in @($exe,$pck,$probeDll,$probeJson,$baseDll,$watcherDll)) {
         if(!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Watcher Godot input is missing: $path" }
     }
-    if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne '8602C26BFFD2937E3841835FD8360EF8E974624A543E05977229FD3D062BE231') { throw 'Watcher Godot executable hash is not the pinned 0.111.0 input' }
-    if((Get-FileHash -LiteralPath $pck -Algorithm SHA256).Hash -ne 'C60F672EE7804E6AEFA1E19A582FA1C80B126A7B0EEF4D084D3ABF110DF2EAB7') { throw 'Watcher Godot PCK hash is not the pinned 0.111.0 input' }
 
     $gameOutput = Join-Path $Output 'godot-probe'
     $appData = Join-Path $Output 'game-appdata'
@@ -390,12 +351,7 @@ function Invoke-WatcherGodotSlice {
         inputDigest=$null; canonicalInput=$null; terminal='Ongoing'; stop='SliceBoundary'; errorCode='SliceBoundary'; error=$null
         process=[ordered]@{ rawExit=0; watchdogExpired=$false; reportPresent=$true; exitConsistent=$true }
         evidence=[ordered]@{ result='result.json'; process='process.json'; inputBinding='input-binding.json'; buildManifest='build-manifest.json' }
-        retention=[ordered]@{ schema='evidence-retention/v1'; classification='canonical/retained'; status='Unrun'; recoveryPointer='run-manifest.json'; requiredEvidence=@('run-manifest.json','input-binding.json','process.json','result.json') }
     } | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Output 'run-manifest.json') -Encoding utf8
-    & pwsh -NoProfile -File (Join-Path $lab 'tools/maintenance/write-run-retention-manifest.ps1') `
-        -RunDirectory $Output -Classification 'canonical/retained' -Status 'Unrun' `
-        -RecoveryPointer 'run-manifest.json' -RequiredEvidenceCsv 'run-manifest.json,input-binding.json,process.json,result.json'
-    if ($LASTEXITCODE -ne 0) { throw "Could not write watcher retention manifest: $Output" }
     return 0
 }
 
@@ -403,14 +359,7 @@ if($Scenario -eq 'watcher-stage6' -and $env:SIMULATORLAB_WATCHER_STAGE6 -eq '1')
     $watcherGameRoot = Join-Path $lab '.build/native-game/watcher-stage6'
     New-Item -ItemType Directory -Path $out -Force | Out-Null
     $watcherExit = Invoke-WatcherGodotSlice -Output $out -GameRoot $watcherGameRoot -BuildId $m.buildId -ContentKey $m.manifest.contentKey -Seed $Seed -Scenario $Scenario -Observation $Observation -Replay $ReplayPath
-    CheckBinding
     exit $watcherExit
-}
-if($ProcessTimeoutSeconds -gt 120){
- if(!$SolverPlan){throw 'Long process envelope requires an explicit registered plan'}
- $fullPlan=Get-Content -LiteralPath $SolverPlan -Raw|ConvertFrom-Json
- $study=$Scenario -eq 'solver-character-pilot' -and $fullPlan.SearchStudy -eq $true -and $null -eq $fullPlan.Run -and $fullPlan.PrefixCount -eq 0 -and $fullPlan.MaxActions -eq 64 -and $ProcessTimeoutSeconds -eq 240
- if(!$study -and ($fullPlan.Run.Schema -ne 'native-full-run/v2' -or $fullPlan.Run.WallSeconds -gt 450 -or $fullPlan.Run.WallSeconds+15 -gt $ProcessTimeoutSeconds -or $Scenario -notin @('solver-native-darv-act2','solver-native-darv-act2-replay'))){throw 'Invalid long full-run/process budget binding'}
 }
 New-Item -ItemType Directory $out|Out-Null
 Copy-Item $buildPath (Join-Path $out 'build-manifest.json')
@@ -449,11 +398,5 @@ $provenance=if($report){$report.provenance}else{$null}
 $processRecord=[ordered]@{processTimeoutSeconds=$ProcessTimeoutSeconds;elapsedSeconds=$clock.Elapsed.TotalSeconds;schema='native-process/v1';buildId=$m.buildId;seed=$Seed;scenario=$Scenario;observation=$Observation;peakWorkingSet=if($timing){$timing.peakWorkingSetBeforeExit}else{$null};peakWorkingSetSource='runtime-before-exit; unavailable when timing report missing';provenance=$provenance;scenarioKind=if($provenance){$provenance.ScenarioKind}else{'unknown'};executionKind=if($provenance){$provenance.ExecutionKind}else{'unknown'};control=$Control;rawExit=$code;watchdogExpired=$timedOut;watchdogReason=$(if($timedOut){$gate.Reason}else{''});memoryCapBytes=$(if($ProcessTimeoutSeconds -gt 120){4294967296}else{$null});reportPresent=($null-ne$report);exitConsistent=$consistent;startedUtc=$start.ToString('o');endedUtc=[DateTime]::UtcNow.ToString('o');stop=if($report){$report.result.Stop}elseif($timedOut){'BudgetExceeded'}else{'ProcessCrashed'};replay=$ReplayPath;runKind=$RunKind}
 $processRecord |ConvertTo-Json -Depth 16|Set-Content (Join-Path $out 'process.json') -Encoding utf8
 Write-NativeRunEvidenceManifest -Report $report -Process $processRecord -RawExit $code -Started $start -Finished ([DateTime]::UtcNow) -ProcessId $child.Id -TimedOut $timedOut | Out-Null
-$retentionStatus = if ($report -and $report.result.Terminal -in @('RunVictory', 'Death')) { 'PASS' } elseif ($processRecord.stop -eq 'Unsupported') { 'Unsupported' } elseif ($processRecord.stop -eq 'EnvironmentBlocked') { 'BLOCKED' } elseif ($processRecord.stop -in @('RuntimeFailure', 'EngineError', 'DifferentialMismatch', 'InvalidAction', 'ProcessCrashed')) { 'RuntimeFailure' } elseif ($processRecord.stop -eq 'BudgetExceeded') { 'PARTIAL' } else { 'Unrun' }
-& pwsh -NoProfile -File (Join-Path $lab 'tools/maintenance/write-run-retention-manifest.ps1') `
-    -RunDirectory $out -Classification 'canonical/retained' -Status $retentionStatus `
-    -RecoveryPointer 'run-manifest.json' -RequiredEvidenceCsv 'run-manifest.json,canonical-input.json,input-summary.json,process.json'
-if ($LASTEXITCODE -ne 0) { throw "Could not write native run retention manifest: $out" }
-CheckBinding
 if(!$consistent){throw "Missing/contradictory result; raw child exit $code"}
 exit $code

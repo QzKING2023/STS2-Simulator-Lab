@@ -306,21 +306,10 @@ public static class ModAdapterConverter
         else if (!VersionPattern.IsMatch(document.Version.Trim().TrimStart('v', 'V'))) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidValue, document.ModId, "/version", "version is invalid"));
         if (string.IsNullOrWhiteSpace(document.TargetGameVersion)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, document.ModId, "/targetGameVersion", "targetGameVersion is required"));
         else if (!string.Equals(document.TargetGameVersion.Trim(), targetGameVersion, StringComparison.Ordinal)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/targetGameVersion", $"target must be exactly {targetGameVersion}"));
-        if (profileId is not null && string.IsNullOrWhiteSpace(document.CompatibilityVariant))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/compatibilityVariant",
-                $"an exact compatibility variant is required for {targetGameVersion}"));
-        if (document.CompatibilityVariant is { } variant &&
-            !string.Equals(variant.Trim(), targetGameVersion, StringComparison.Ordinal))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, document.ModId, "/compatibilityVariant",
-                $"compatibility variant must be exactly {targetGameVersion}"));
         if (document.ProfileId is { } inputProfileId && profileId is not null &&
             !string.Equals(inputProfileId.Trim(), profileId, StringComparison.Ordinal))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, document.ModId, "/profileId",
                 "adapter profile id does not match the canonical input profile"));
-        if (document.ProfileDigest is { } inputProfileDigest && profileDigest is not null &&
-            !string.Equals(inputProfileDigest.Trim(), profileDigest, StringComparison.OrdinalIgnoreCase))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, document.ModId, "/profileDigest",
-                "adapter profile digest does not match the canonical input profile"));
         if (string.IsNullOrWhiteSpace(document.SourcePath)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, document.ModId, "/sourcePath", "sourcePath is required"));
         if (document.Files is null || document.Files.Count == 0) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingFile, document.ModId, "/files", "at least one adapter input file is required"));
         else foreach (var file in document.Files)

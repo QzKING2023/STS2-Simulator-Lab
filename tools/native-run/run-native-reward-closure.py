@@ -52,9 +52,9 @@ def main():
             src=out/source/fn;originals[str(src)]=hashlib.sha256(src.read_bytes()).hexdigest().upper();shutil.copy2(src,d/fn)
         rows=[json.loads(l) for l in (d/'trace.jsonl').read_text(encoding='utf-8').splitlines()];mutate(rows)
         (d/'trace.jsonl').write_text('\n'.join(json.dumps(x,ensure_ascii=False) for x in rows)+'\n',encoding='utf-8')
-        p=subprocess.run(['pwsh','-NoProfile','-File',str(root/'tools/native-run/reseal-native-control.ps1'),'-Directory',str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(p.stdout+p.stderr)
+        p=subprocess.run(['python',str(root/'tools/native-run/resequence_control.py'),str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(p.stdout+p.stderr)
         q=subprocess.run(['dotnet',str(dll),'--review',str(d)],capture_output=True,timeout=60);message=(q.stdout+q.stderr).decode('utf-8',errors='replace');(d/'production-review.log').write_text(message,encoding='utf-8')
-        ok=p.returncode==0 and q.returncode==expected and 'Trace chain/order/schema error' not in message
+        ok=p.returncode==0 and q.returncode==expected and 'Trace order/schema error' not in message
         check(name+' actual production control',ok,message);controls.append(dict(name=name,source=source,directory=d.name,expected=expected,resealExit=p.returncode,rawExit=q.returncode,passed=ok,message=message))
         if i%20==0:write('controls-progress.json',dict(completed=i+1));print('controls',i+1,flush=True)
     write('controls.json',controls);write('original-packet-lock.json',originals)

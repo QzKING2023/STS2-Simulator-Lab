@@ -75,11 +75,8 @@ public sealed record FoundationSmokeEvidenceV1
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported foundation smoke evidence schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("Foundation smoke evidence profile ID is required.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("Foundation smoke evidence profile digest is malformed.");
-        if (!CanonicalInputProfileV1.IsSha256(InputDigest)) errors.Add("Foundation smoke evidence input digest is malformed.");
-        if (string.IsNullOrWhiteSpace(TargetGameVersion) || string.IsNullOrWhiteSpace(GameCommit) || MainAssemblyHash <= 0)
-            errors.Add("Foundation smoke evidence game identity is incomplete.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion))
+            errors.Add("Foundation smoke evidence game version is required.");
         if (string.IsNullOrWhiteSpace(ModId) || string.IsNullOrWhiteSpace(TargetAssembly))
             errors.Add("Foundation smoke evidence Mod and target assembly are required.");
         if (DependencyClosure.Count == 0 || DependencyClosure.Distinct(StringComparer.Ordinal).Count() != DependencyClosure.Count)
@@ -109,16 +106,8 @@ public sealed record FoundationSmokeEvidenceV1
         if (string.IsNullOrWhiteSpace(MinimalAction)) errors.Add("Foundation smoke evidence minimal action is required.");
         if (Cleanup.ResidualPatchOwners < 0) errors.Add("Foundation smoke evidence residual patch owner count is invalid.");
         if (string.IsNullOrWhiteSpace(EvidencePath)) errors.Add("Foundation smoke evidence path is required.");
-        if (!string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("Foundation smoke evidence digest does not match its content.");
-        if (profile is not null)
-        {
-            if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("Foundation smoke evidence profile ID does not match canonical profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("Foundation smoke evidence profile digest does not match canonical profile.");
-            if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal)) errors.Add("Foundation smoke evidence target game version does not match canonical profile.");
-            if (!string.Equals(GameCommit, profile.GameCommit, StringComparison.Ordinal)) errors.Add("Foundation smoke evidence game commit does not match canonical profile.");
-            if (MainAssemblyHash != profile.MainAssemblyHash) errors.Add("Foundation smoke evidence main assembly hash does not match canonical profile.");
-            if (!DependencyClosure.All(profile.DependencyClosure.Contains)) errors.Add("Foundation smoke evidence dependency closure exceeds canonical profile closure.");
-        }
+        if (profile is not null && !string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal))
+            errors.Add("Foundation smoke evidence target game version does not match canonical profile.");
         if (Status is FoundationSmokeStatus.Pass &&
             (!Cleanup.ObserverDetached || !Cleanup.RegistryCleared || !Cleanup.RuntimeLoadContextTornDown || !Cleanup.HostReferencesCleared || Cleanup.ResidualPatchOwners != 0))
             errors.Add("Passing foundation smoke evidence requires complete cleanup.");

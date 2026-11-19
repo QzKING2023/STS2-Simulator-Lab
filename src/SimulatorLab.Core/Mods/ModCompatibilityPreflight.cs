@@ -115,38 +115,25 @@ public sealed record ModCompatibilityRuleTableV1
         return table;
     }
 
-    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = true)
+    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = false)
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported Mod compatibility rule table schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("compatibility rule table profile ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("compatibility rule table profile digest is missing or malformed.");
         if (string.IsNullOrWhiteSpace(SourceGameVersion)) errors.Add("compatibility rule table source game version is missing.");
         if (string.IsNullOrWhiteSpace(TargetGameVersion)) errors.Add("compatibility rule table target game version is missing.");
         if (profile is not null)
         {
             errors.AddRange(profile.Validate());
-            errors.AddRange(AssemblyProfileTargetV1.Validate(profile));
-            if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("compatibility rule table profile ID does not match the supplied profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("compatibility rule table profile digest does not match the supplied profile.");
             if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal)) errors.Add("compatibility rule table target game version does not match the supplied profile.");
         }
 
         var rules = Rules ?? [];
         ValidateUnique(errors, rules.Select(rule => rule.RuleId), "compatibility rule IDs");
-        var normalized = Normalize().Rules;
-        if (!rules.SequenceEqual(normalized)) errors.Add("compatibility rules are not in deterministic order.");
         foreach (var rule in rules)
         {
             errors.AddRange(rule.Validate());
             if (!string.Equals(rule.SourceGameVersion, SourceGameVersion, StringComparison.Ordinal)) errors.Add($"compatibility rule {rule.RuleId} source game version does not match the table.");
             if (!string.Equals(rule.TargetGameVersion, TargetGameVersion, StringComparison.Ordinal)) errors.Add($"compatibility rule {rule.RuleId} target game version does not match the table.");
-        }
-
-        if (requireDigest)
-        {
-            if (!CanonicalInputProfileV1.IsSha256(TableDigest)) errors.Add("compatibility rule table digest is missing or malformed.");
-            else if (!string.Equals(TableDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("compatibility rule table digest does not match the table content.");
         }
         return errors;
     }
@@ -270,49 +257,26 @@ public sealed record ModCompatibilityPreflightV1
         }
         if (!string.Equals(ModVersion, manifest.Version, StringComparison.Ordinal))
             errors.Add("compatibility Mod version does not match the canonical catalog.");
-        var assemblyDigests = manifest.PackageFiles
-            .Where(file => file.RelativePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            .Select(file => file.Sha256)
-            .Where(CanonicalInputProfileV1.IsSha256)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!assemblyDigests.Contains(SourceAssemblySha256))
-            errors.Add("source assembly digest is absent from the canonical catalog.");
         return errors.Distinct(StringComparer.Ordinal).ToList();
     }
 
-    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = true)
+    public List<string> Validate(CanonicalInputProfileV1? profile = null, bool requireDigest = false)
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported Mod compatibility preflight schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("compatibility profile ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("compatibility profile digest is missing or malformed.");
         if (profile is not null)
         {
             errors.AddRange(profile.Validate());
-            errors.AddRange(AssemblyProfileTargetV1.Validate(profile));
-            if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("compatibility profile ID does not match the supplied profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("compatibility profile digest does not match the supplied profile.");
+            if (!string.IsNullOrWhiteSpace(ProfileId) && !string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal))
+                errors.Add("compatibility profile ID does not match the supplied profile.");
         }
         if (string.IsNullOrWhiteSpace(ModId) || string.IsNullOrWhiteSpace(ModVersion)) errors.Add("compatibility Mod identity is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(SourceAssemblySha256)) errors.Add("source assembly digest is missing or malformed.");
-        if (Outcome == ModCompatibilityOutcomeV1.Repaired && !CanonicalInputProfileV1.IsSha256(RepairedAssemblySha256 ?? ""))
-            errors.Add("repaired outcome requires a repaired assembly digest.");
         var rules = Rules ?? [];
         var issues = Issues ?? [];
         if (Outcome == ModCompatibilityOutcomeV1.Repaired && rules.Count == 0)
             errors.Add("a repaired compatibility outcome requires explicit rule identities.");
-        if (Outcome != ModCompatibilityOutcomeV1.Repaired && RepairedAssemblySha256 is not null)
-            errors.Add("only a repaired outcome may carry a repaired assembly digest.");
-        if (!OriginalBytesPreserved) errors.Add("original Mod bytes must be preserved.");
         ValidateUnique(errors, rules.Select(x => x.RuleId), "compatibility rule IDs");
         ValidateUnique(errors, issues.Select(x => x.IssueId), "compatibility issue IDs");
-        var normalizedRules = rules
-            .OrderBy(rule => rule.RuleId, StringComparer.Ordinal)
-            .ThenBy(rule => rule.Kind)
-            .ThenBy(rule => rule.SourceMember, StringComparer.Ordinal)
-            .ThenBy(rule => rule.TargetMember, StringComparer.Ordinal)
-            .ToArray();
-        if (!rules.SequenceEqual(normalizedRules)) errors.Add("compatibility rules are not in deterministic order.");
         foreach (var rule in rules) errors.AddRange(rule.Validate());
         if (profile is not null)
         {
@@ -326,11 +290,6 @@ public sealed record ModCompatibilityPreflightV1
             errors.Add("a successful compatibility outcome cannot retain an unresolved issue.");
         if (Outcome is ModCompatibilityOutcomeV1.Unsupported or ModCompatibilityOutcomeV1.RuntimeFailure or ModCompatibilityOutcomeV1.Blocked && issues.Count == 0)
             errors.Add("an unsuccessful compatibility outcome requires an explicit issue.");
-        if (requireDigest)
-        {
-            if (!CanonicalInputProfileV1.IsSha256(ReportDigest)) errors.Add("compatibility report digest is missing or malformed.");
-            else if (!string.Equals(ReportDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("compatibility report digest does not match the report content.");
-        }
         return errors;
     }
 

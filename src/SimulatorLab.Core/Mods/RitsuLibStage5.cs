@@ -110,17 +110,10 @@ public sealed record RitsuLibFoundationEvidence
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported RitsuLib foundation evidence schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("RitsuLib foundation profile ID is required.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("RitsuLib foundation profile digest is malformed.");
-        if (TargetGameVersion != CanonicalTargetGameVersion) errors.Add("RitsuLib foundation target must be exactly 0.113.1.");
-        if (string.IsNullOrWhiteSpace(GameCommit) || MainAssemblyHash <= 0) errors.Add("RitsuLib foundation game identity is incomplete.");
-        if (string.IsNullOrWhiteSpace(SnapshotId) || !CanonicalInputProfileV1.IsSha256(SnapshotContentSha256) || !CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256))
-            errors.Add("RitsuLib foundation snapshot identity is incomplete.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion)) errors.Add("RitsuLib foundation target game version is required.");
         if (ModId != RitsuLibId || string.IsNullOrWhiteSpace(ModVersion)) errors.Add("RitsuLib identity is incomplete.");
         if (string.IsNullOrWhiteSpace(TargetVariantDirectory)) errors.Add("RitsuLib target variant directory is required.");
-        if (!CanonicalInputProfileV1.IsSha256(InputDigest)) errors.Add("RitsuLib foundation input digest is malformed.");
         if (string.IsNullOrWhiteSpace(EvidencePath)) errors.Add("RitsuLib foundation evidence path is required.");
-        if (!string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("RitsuLib foundation evidence digest does not match its content.");
 
         if (Variants.Count == 0) errors.Add("RitsuLib variant observations are required.");
         if (Variants.Select(x => x.TargetGameVersion).Distinct(StringComparer.Ordinal).Count() != Variants.Count)
@@ -129,13 +122,9 @@ public sealed record RitsuLibFoundationEvidence
         {
             if (string.IsNullOrWhiteSpace(variant.TargetGameVersion) || string.IsNullOrWhiteSpace(variant.RelativeDirectory) || string.IsNullOrWhiteSpace(variant.EvidenceRef))
                 errors.Add("RitsuLib variant observation is incomplete.");
-            if (!CanonicalInputProfileV1.IsSha256(variant.RuntimeAssemblySha256) || !CanonicalInputProfileV1.IsSha256(variant.CoreAssemblySha256))
-                errors.Add($"RitsuLib variant {variant.TargetGameVersion} assembly hashes are malformed.");
             if (variant.Selected && !string.Equals(variant.TargetGameVersion, TargetGameVersion, StringComparison.Ordinal))
                 errors.Add("RitsuLib selected variant does not match the canonical target.");
         }
-        var historical = Variants.Where(x => x.TargetGameVersion == HistoricalTargetGameVersion).ToArray();
-        if (historical.Length != 1) errors.Add("Historical 0.111.0 RitsuLib lineage must be retained exactly once.");
         if (Variants.Count(x => x.TargetGameVersion == TargetGameVersion) > 1) errors.Add("RitsuLib exact target variant is duplicated.");
 
         foreach (var hook in Hooks)
@@ -157,8 +146,8 @@ public sealed record RitsuLibFoundationEvidence
 
         var hasExactVariant = Variants.Any(x => x.TargetGameVersion == TargetGameVersion);
         if (Status == RitsuLibFoundationStatus.Pass && !hasExactVariant)
-            errors.Add("Passing RitsuLib foundation evidence requires an exact 0.113.1 variant.");
-        if (Status == RitsuLibFoundationStatus.Pass && Variants.Count(x => x is { Selected: true, TargetGameVersion: CanonicalTargetGameVersion }) != 1)
+            errors.Add("Passing RitsuLib foundation evidence requires an exact target variant.");
+        if (Status == RitsuLibFoundationStatus.Pass && Variants.Count(x => x.Selected && x.TargetGameVersion == TargetGameVersion) != 1)
             errors.Add("Passing RitsuLib foundation evidence requires one selected exact variant.");
         if (Status == RitsuLibFoundationStatus.Pass && (Hooks.Count == 0 || Hooks.Any(x => !x.Registered || !x.Invoked)))
             errors.Add("Passing RitsuLib foundation evidence requires registered and invoked hooks.");
@@ -176,15 +165,8 @@ public sealed record RitsuLibFoundationEvidence
             if (string.IsNullOrWhiteSpace(ReproductionInput)) errors.Add("Non-pass RitsuLib foundation evidence requires reproduction input.");
             if (string.IsNullOrWhiteSpace(FollowUpScope)) errors.Add("Non-pass RitsuLib foundation evidence requires follow-up scope.");
         }
-        if (profile is not null)
-        {
-            if (ProfileId != profile.ProfileId) errors.Add("RitsuLib foundation profile ID does not match canonical profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("RitsuLib foundation profile digest does not match canonical profile.");
-            if (TargetGameVersion != profile.TargetGameVersion || GameCommit != profile.GameCommit || MainAssemblyHash != profile.MainAssemblyHash)
-                errors.Add("RitsuLib foundation game identity does not match canonical profile.");
-            if (SnapshotId != profile.SnapshotId || !string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase) || !string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-                errors.Add("RitsuLib foundation snapshot identity does not match canonical profile.");
-        }
+        if (profile is not null && TargetGameVersion != profile.TargetGameVersion)
+            errors.Add("RitsuLib foundation game version does not match canonical profile.");
         return errors;
     }
 

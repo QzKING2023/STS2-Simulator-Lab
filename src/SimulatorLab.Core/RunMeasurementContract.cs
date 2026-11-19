@@ -92,11 +92,9 @@ public sealed record RunMeasurementV1
     {
         var errors = new List<string>();
         if (Schema != "run-measurement/v1") errors.Add("Unsupported run measurement schema.");
-        if (Provenance.GameVersion != "0.111.0" || Provenance.GameCommit != GameBuildPin.Commit ||
-            string.IsNullOrWhiteSpace(Provenance.SourceRevision) || string.IsNullOrWhiteSpace(Provenance.BuildId) ||
-            !CanonicalRunInputV1.IsSha256(Provenance.BuildManifestSha256) || !CanonicalRunInputV1.IsSha256(Provenance.InputDigest) ||
+        if (string.IsNullOrWhiteSpace(Provenance.GameVersion) ||
             string.IsNullOrWhiteSpace(Provenance.Seed) || string.IsNullOrWhiteSpace(Provenance.Scenario) ||
-            string.IsNullOrWhiteSpace(Provenance.Observation) || Provenance.DegreeOfParallelism < 1 || Provenance.RunOrder < 0)
+            Provenance.DegreeOfParallelism < 1 || Provenance.RunOrder < 0)
             errors.Add("Measurement provenance is incomplete.");
         if (Scopes.Count == 0 || Scopes.Any(s => string.IsNullOrWhiteSpace(s.Name) || s.Kind is not ("inclusive" or "exclusive") || s.WallMilliseconds < 0))
             errors.Add("Measurement scopes must be named, non-negative, and inclusive or exclusive.");

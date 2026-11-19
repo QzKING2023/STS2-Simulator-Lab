@@ -96,14 +96,8 @@ public sealed record FoundationGateRollupV1
         if (GateStatus == FoundationRollupStatus.Pass && FailureDenominator.CurrentFailures != 0)
             errors.Add("Passing foundation gate cannot contain current failures.");
         if (string.IsNullOrWhiteSpace(StableErrorCode)) errors.Add("Foundation gate stable error code is required.");
-        if (!string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("Foundation gate rollup digest does not match its content.");
-        if (profile is not null)
-        {
-            if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal) ||
-                !string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal))
-                errors.Add("Foundation gate rollup is bound to a different canonical profile.");
-        }
+        if (profile is not null && !string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal))
+            errors.Add("Foundation gate rollup is bound to a different target game version.");
         return errors;
     }
 

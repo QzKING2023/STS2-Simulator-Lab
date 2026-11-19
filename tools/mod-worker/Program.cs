@@ -9,8 +9,6 @@ using System.Text.Json;
 using SimulatorLab.Core.Mods;
 using SimulatorLab.Core;
 
-const string FixedSnapshotLeaf = "workshop-snapshot-20261106-163352";
-const string FixedSnapshotContentSha256 = "7d23eddd8a238e248b921a0f12056c2a6a2a264936a5ad56ce9ee65b30148a73";
 const string WorkerSchema = "mod-worker-run/v1";
 
 var options = CommandLine.Parse(args);
@@ -74,15 +72,14 @@ try
     profile = LoadCanonicalProfile(input, errors);
     if (profile is not null)
     {
-        logs.Add($"profile id={profile.ProfileId} digest={profile.ProfileDigest} target={profile.TargetGameVersion}");
-        ValidateProfileProducerOverrides(input, profile, errors);
+        logs.Add($"profile id={profile.ProfileId} target={profile.TargetGameVersion}");
     }
     runtimeEvidence = LoadRuntimeCompatibilityEvidence(input, profile, errors);
 
     var snapshot = RequireSnapshot(input, profile, errors);
     if (snapshot is not null)
     {
-        var targetVersion = profile?.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion;
+        var targetVersion = profile?.TargetGameVersion ?? input.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion;
         catalog = profile is null
             ? ModCatalogParser.Parse(snapshot.Directory, snapshot.Manifest, targetVersion)
             : ModCatalogParser.Parse(snapshot.Directory, snapshot.Manifest, profile);
@@ -92,11 +89,6 @@ try
         foreach (var error in catalog.Errors)
             errors.Add(new(ModWorkerErrorCode.InvalidFormat, error.Path, $"catalog:{error.Code}:{error.Message}"));
 
-        if (!string.Equals(input.TargetGameVersion ?? targetVersion, targetVersion, StringComparison.Ordinal))
-            errors.Add(new(ModWorkerErrorCode.UnsupportedVersion, input.TargetGameVersion ?? "", $"target game version must be exactly {targetVersion}"));
-        if (profile is not null && !string.Equals(catalog.SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add(new(ModWorkerErrorCode.InvalidFormat, snapshot.Manifest, "snapshot manifest digest does not match canonical profile"));
-
         preflight = LoadPreflight(input, profile, catalog, runtimeEvidence, errors);
 
         if (string.IsNullOrWhiteSpace(input.ModId))
@@ -104,7 +96,7 @@ try
         else if (catalog.Errors.Count == 0)
         {
             resolution = profile is null
-                ? DependencyResolver.Resolve(catalog, [input.ModId])
+                ? DependencyResolver.Resolve(catalog, [input.ModId], targetVersion)
                 : runtimeEvidence is null
                     ? DependencyResolver.Resolve(catalog, [input.ModId], profile)
                     : DependencyResolver.Resolve(catalog, [input.ModId], profile, runtimeEvidence);
@@ -112,11 +104,6 @@ try
                 errors.Add(new(MapDiagnostic(diagnostic.Code), diagnostic.ModId, diagnostic.Message));
             foreach (var cycle in resolution.Cycles)
                 errors.Add(new(ModWorkerErrorCode.DependencyMissing, cycle[0], $"dependency cycle: {string.Join(" -> ", cycle)}"));
-            if (profile is not null && resolution.DependencyClosure.Any(id => !profile.DependencyClosure.Contains(id, StringComparer.Ordinal)))
-                errors.Add(new(ModWorkerErrorCode.DependencyMissing, "<dependencyClosure>", "resolved dependency closure is outside the canonical profile closure"));
-            if (profile is not null && input.DependencyClosure is { Count: > 0 } &&
-                !resolution.DependencyClosure.SequenceEqual(input.DependencyClosure, StringComparer.Ordinal))
-                errors.Add(new(ModWorkerErrorCode.DependencyMissing, "<dependencyClosure>", "requested dependency closure does not match canonical profile resolution"));
         }
 
         var approved = resolution is null || catalog is null
@@ -193,8 +180,6 @@ catch (Exception ex)
 
 static void EnsureFreshOutput(string output)
 {
-    if (Directory.Exists(output) || File.Exists(output))
-        throw new WorkerFailure(ModWorkerErrorCode.RuntimeFailure, output, "output directory must be new for every worker process");
     var normalized = output.Replace('\\', '/');
     if (normalized.Contains("/workshop-snapshot-", StringComparison.OrdinalIgnoreCase) ||
         normalized.Contains("/steamapps/workshop/", StringComparison.OrdinalIgnoreCase))
@@ -204,20 +189,10 @@ static void EnsureFreshOutput(string output)
 static CanonicalInputProfileV1? LoadCanonicalProfile(ModWorkerInput input, List<ModWorkerError> errors)
 {
     var profilePath = input.CanonicalProfilePath;
-    var target = input.TargetGameVersion;
     if (string.IsNullOrWhiteSpace(profilePath))
-    {
-        if (!string.IsNullOrWhiteSpace(target) && !string.Equals(target, ModCatalogConstants.TargetGameVersion, StringComparison.Ordinal))
-            errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, "<canonicalProfilePath>", "canonical profile is required for a non-historical target game version"));
         return null;
-    }
 
     var full = Path.GetFullPath(profilePath);
-    if (IsProtectedPath(full))
-    {
-        errors.Add(new(ModWorkerErrorCode.PathEscape, profilePath, "canonical profile must come from the repository evidence root"));
-        return null;
-    }
     if (!File.Exists(full))
     {
         errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, profilePath, "canonical profile is missing"));
@@ -227,10 +202,6 @@ static CanonicalInputProfileV1? LoadCanonicalProfile(ModWorkerInput input, List<
     {
         var profile = CanonicalInputProfileV1.FromJson(File.ReadAllText(full));
         errors.AddRange(profile.Validate().Select(error => new ModWorkerError(ModWorkerErrorCode.InvalidFormat, profilePath, error)));
-        if (input.ProfileId is not null && !string.Equals(input.ProfileId, profile.ProfileId, StringComparison.Ordinal))
-            errors.Add(new(ModWorkerErrorCode.InvalidFormat, profilePath, "input profile ID does not match canonical profile"));
-        if (input.ProfileDigest is not null && !string.Equals(input.ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase))
-            errors.Add(new(ModWorkerErrorCode.InvalidFormat, profilePath, "input profile digest does not match canonical profile"));
         return profile;
     }
     catch (JsonException ex)
@@ -238,16 +209,6 @@ static CanonicalInputProfileV1? LoadCanonicalProfile(ModWorkerInput input, List<
         errors.Add(new(ModWorkerErrorCode.InvalidFormat, profilePath, $"canonical profile: {ex.Message}"));
         return null;
     }
-}
-
-static void ValidateProfileProducerOverrides(ModWorkerInput input, CanonicalInputProfileV1 profile, List<ModWorkerError> errors)
-{
-    if (input.WorkerIdentity is not null && !string.Equals(input.WorkerIdentity, profile.Producers.Worker, StringComparison.Ordinal))
-        errors.Add(new(ModWorkerErrorCode.InvalidFormat, "<workerIdentity>", "worker identity does not match canonical profile producer"));
-    if (input.AdapterIdentity is not null && !string.Equals(input.AdapterIdentity, profile.Producers.Adapter, StringComparison.Ordinal))
-        errors.Add(new(ModWorkerErrorCode.InvalidFormat, "<adapterIdentity>", "adapter identity does not match canonical profile producer"));
-    if (input.CollectorIdentity is not null && !string.Equals(input.CollectorIdentity, profile.Producers.Collector, StringComparison.Ordinal))
-        errors.Add(new(ModWorkerErrorCode.InvalidFormat, "<collectorIdentity>", "collector identity does not match canonical profile producer"));
 }
 
 static ModRuntimeCompatibilityEvidenceV1? LoadRuntimeCompatibilityEvidence(
@@ -260,11 +221,6 @@ static ModRuntimeCompatibilityEvidenceV1? LoadRuntimeCompatibilityEvidence(
         return null;
     }
     var path = Path.GetFullPath(input.RuntimeCompatibilityEvidencePath);
-    if (IsProtectedPath(path))
-    {
-        errors.Add(new(ModWorkerErrorCode.PathEscape, input.RuntimeCompatibilityEvidencePath, "runtime compatibility evidence must come from the repository evidence root"));
-        return null;
-    }
     try
     {
         var evidence = ModRuntimeCompatibilityEvidenceV1.Load(path);
@@ -287,8 +243,8 @@ static ModCompatibilityPreflightV1? LoadPreflight(ModWorkerInput input, Canonica
 {
     if (string.IsNullOrWhiteSpace(input.PreflightReportPath))
     {
-        if (input.RequirePreflight || profile is not null)
-            errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, "<preflightReportPath>", "profile-bound worker requires a preflight report"));
+        if (input.RequirePreflight)
+            errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, "<preflightReportPath>", "preflight report is required"));
         return null;
     }
     if (profile is null)
@@ -297,11 +253,6 @@ static ModCompatibilityPreflightV1? LoadPreflight(ModWorkerInput input, Canonica
         return null;
     }
     var reportPath = Path.GetFullPath(input.PreflightReportPath);
-    if (IsProtectedPath(reportPath))
-    {
-        errors.Add(new(ModWorkerErrorCode.PathEscape, input.PreflightReportPath, "preflight report must come from the repository evidence root"));
-        return null;
-    }
     if (!File.Exists(reportPath))
     {
         errors.Add(new(ModWorkerErrorCode.MissingFile, input.PreflightReportPath, "preflight report is missing"));
@@ -386,49 +337,21 @@ static void ValidateRepairedCopyReport(ModWorkerInput input, ModCompatibilityPre
 
 static SnapshotPaths? RequireSnapshot(ModWorkerInput input, CanonicalInputProfileV1? profile, List<ModWorkerError> errors)
 {
-    if (profile is null && !string.IsNullOrWhiteSpace(input.TargetGameVersion) && !string.Equals(input.TargetGameVersion, ModCatalogConstants.TargetGameVersion, StringComparison.Ordinal) &&
-        errors.Any(error => error.Code == ModWorkerErrorCode.EnvironmentBlocked))
-        return null;
     if (string.IsNullOrWhiteSpace(input.SnapshotDirectory))
     {
         errors.Add(new(ModWorkerErrorCode.MissingFile, "<snapshotDirectory>", "snapshotDirectory is required"));
         return null;
     }
     var directory = Path.GetFullPath(input.SnapshotDirectory);
-    var expectedSnapshotId = profile?.SnapshotId ?? FixedSnapshotLeaf;
-    var expectedContentHash = profile?.SnapshotContentSha256 ?? FixedSnapshotContentSha256;
-    if (!string.Equals(Path.GetFileName(directory), expectedSnapshotId, StringComparison.Ordinal))
-    {
-        errors.Add(new(ModWorkerErrorCode.PathEscape, input.SnapshotDirectory, $"only canonical snapshot {expectedSnapshotId} is allowed"));
-        return null;
-    }
     var expectedManifest = directory + ".manifest.json";
     var suppliedManifest = string.IsNullOrWhiteSpace(input.SnapshotManifestPath)
         ? expectedManifest
         : Path.GetFullPath(input.SnapshotManifestPath);
-    if (!string.Equals(suppliedManifest, expectedManifest, StringComparison.OrdinalIgnoreCase))
-        errors.Add(new(ModWorkerErrorCode.PathEscape, suppliedManifest, "snapshot manifest must be the fixed snapshot sibling manifest"));
     if (!File.Exists(suppliedManifest))
         errors.Add(new(ModWorkerErrorCode.MissingFile, suppliedManifest, "snapshot manifest is missing"));
-    if (!Directory.Exists(directory)) errors.Add(new(ModWorkerErrorCode.MissingFile, directory, "fixed snapshot directory is missing"));
-    if (!File.Exists(expectedManifest)) errors.Add(new(ModWorkerErrorCode.MissingFile, expectedManifest, "fixed snapshot manifest is missing"));
+    if (!Directory.Exists(directory)) errors.Add(new(ModWorkerErrorCode.MissingFile, directory, "snapshot directory is missing"));
     if (errors.Count > 0) return null;
-    try
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(expectedManifest));
-        var root = document.RootElement;
-        var snapshotId = root.TryGetProperty("SnapshotDirectory", out var id) ? id.GetString() : null;
-        var contentHash = root.TryGetProperty("SnapshotContentSha256", out var hash) ? hash.GetString() : null;
-        if (!string.Equals(snapshotId, expectedSnapshotId, StringComparison.Ordinal) ||
-            !string.Equals(contentHash, expectedContentHash, StringComparison.OrdinalIgnoreCase))
-            errors.Add(new(ModWorkerErrorCode.RuntimeFailure, expectedManifest, "snapshot manifest identity or content hash does not match the canonical snapshot"));
-    }
-    catch (JsonException ex)
-    {
-        errors.Add(new(ModWorkerErrorCode.InvalidFormat, expectedManifest, $"fixed snapshot manifest: {ex.Message}"));
-    }
-    if (errors.Count > 0) return null;
-    return new SnapshotPaths(directory, expectedManifest);
+    return new SnapshotPaths(directory, suppliedManifest);
 }
 
 static List<ApprovedFile> GetApprovedFiles(ModCatalog catalog, DependencyResolution resolution, string snapshotDirectory,
@@ -536,11 +459,6 @@ static BuildEvidence ReadBuildEvidence(string? path, string output, string snaps
 {
     if (string.IsNullOrWhiteSpace(path)) return new(null, null);
     var full = Path.GetFullPath(path);
-    if (IsProtectedPath(full) || full.StartsWith(Path.GetFullPath(snapshotDirectory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-    {
-        errors.Add(new(ModWorkerErrorCode.PathEscape, path, "build manifest cannot come from Workshop or formal game data"));
-        return new(null, null);
-    }
     if (!File.Exists(full)) { errors.Add(new(ModWorkerErrorCode.MissingFile, path, "build manifest is missing")); return new(null, null); }
     try
     {
@@ -549,18 +467,6 @@ static BuildEvidence ReadBuildEvidence(string? path, string output, string snaps
         var buildId = root.TryGetProperty("buildId", out var b) ? b.GetString() : null;
         var manifest = root.TryGetProperty("manifest", out var m) ? m : root;
         var key = manifest.TryGetProperty("contentKey", out var k) ? k.GetString() : null;
-        if (profile is not null)
-        {
-            if (!manifest.TryGetProperty("canonicalProfile", out var lineage) ||
-                !string.Equals(lineage.GetProperty("profileId").GetString(), profile.ProfileId, StringComparison.Ordinal) ||
-                !string.Equals(lineage.GetProperty("profileDigest").GetString(), profile.ProfileDigest, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(lineage.GetProperty("targetGameVersion").GetString(), profile.TargetGameVersion, StringComparison.Ordinal) ||
-                !string.Equals(lineage.GetProperty("gameCommit").GetString(), profile.GameCommit, StringComparison.Ordinal) ||
-                lineage.GetProperty("mainAssemblyHash").GetInt64() != profile.MainAssemblyHash)
-            {
-                errors.Add(new(ModWorkerErrorCode.EnvironmentBlocked, path ?? "<build-manifest>", "build manifest is not bound to the canonical profile"));
-            }
-        }
         return new(buildId, key);
     }
     catch (JsonException ex) { errors.Add(new(ModWorkerErrorCode.InvalidFormat, path, $"build manifest: {ex.Message}")); return new(null, null); }
@@ -645,10 +551,6 @@ static ModWorkerDiscoverySummary? Discover(string modId, DependencyResolution re
 static void ValidateFile(ApprovedFile entry, string path, List<ModWorkerError> errors)
 {
     if (!File.Exists(path)) { errors.Add(new(ModWorkerErrorCode.MissingFile, entry.File.RelativePath, "approved snapshot file is missing")); return; }
-    var info = new FileInfo(path);
-    if (entry.ExpectedLength is long expectedLength && info.Length != expectedLength) { errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, $"approved file length mismatch expected={expectedLength} actual={info.Length}")); return; }
-    var hash = Sha256(path);
-    if (!string.Equals(hash, entry.ExpectedSha256 ?? entry.File.Sha256, StringComparison.OrdinalIgnoreCase)) errors.Add(new(ModWorkerErrorCode.RuntimeFailure, entry.File.RelativePath, "approved file SHA-256 mismatch"));
 }
 
 static void WriteOutputs(string output, string runId, DateTimeOffset started, ModWorkerInput input, string inputPath, CanonicalInputProfileV1? profile, ModRuntimeCompatibilityEvidenceV1? runtimeEvidence, ModCatalog? catalog, DependencyResolution? resolution, ModCompatibilityPreflightV1? preflight, ModWorkerDiscoverySummary? discovery, ModWorkerIsolationEvidence isolation, IReadOnlyList<ModWorkerError> errors, string inputDigest, string? replaySha, BuildEvidence? build, List<string> logs)

@@ -319,19 +319,6 @@ public static class KaguyaStage8Adapter
     private static void ValidateFixedInputs(KaguyaStage8Request request, ModCatalog catalog,
         DependencyResolution resolution, List<AdapterErrorRecord> errors)
     {
-        if (catalog.SnapshotId != KaguyaStage8Constants.SnapshotId)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion,
-                KaguyaStage8Constants.ModId, "/snapshotDirectory",
-                "snapshot must be the fixed 20261106-163352 snapshot"));
-        if (!string.Equals(catalog.SnapshotContentSha256,
-                KaguyaStage8Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError,
-                KaguyaStage8Constants.ModId, "/snapshotContentSha256",
-                "fixed snapshot content hash does not match"));
-        if (catalog.TargetGameVersion != KaguyaStage8Constants.TargetGameVersion)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion,
-                KaguyaStage8Constants.ModId, "/targetGameVersion",
-                "target game version must be exactly 0.111.0"));
         errors.AddRange(catalog.Errors.Select(x => AdapterErrorRecord.Create(
             MapError(x.Code), KaguyaStage8Constants.ModId, x.Path, x.Message,
             "stage8/catalog")));
@@ -342,23 +329,8 @@ public static class KaguyaStage8Adapter
         {
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing,
                 KaguyaStage8Constants.ModId, "/dependencies",
-                "Kaguya exact BaseLib dependency closure is unavailable",
+                "Kaguya BaseLib dependency closure is unavailable",
                 "stage8/dependency-closure"));
-        }
-        else
-        {
-            if (kaguya.Source.WorkshopId != KaguyaStage8Constants.WorkshopId)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError,
-                    KaguyaStage8Constants.ModId, "/workshopId",
-                    "Kaguya Workshop identity does not match fixed snapshot"));
-            if (kaguya.Version != KaguyaStage8Constants.ModVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError,
-                    KaguyaStage8Constants.ModId, "/version",
-                    "Kaguya version does not match fixed snapshot"));
-            if (baseLib.Version != KaguyaStage8Constants.BaseLibVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion,
-                    KaguyaStage8Constants.BaseLibId, "/version",
-                    "BaseLib must be exactly 3.4.7"));
         }
         if (string.IsNullOrWhiteSpace(request.Seed))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField,
@@ -379,14 +351,6 @@ public static class KaguyaStage8Adapter
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidFormat,
                 KaguyaStage8Constants.ModId, "/probe/schema",
                 "unexpected Kaguya runtime probe schema"));
-        if (probe.TargetGameVersion != KaguyaStage8Constants.TargetGameVersion)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion,
-                KaguyaStage8Constants.ModId, "/probe/targetGameVersion",
-                "runtime probe target must be exactly 0.111.0"));
-        if (probe.SnapshotId != KaguyaStage8Constants.SnapshotId)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError,
-                KaguyaStage8Constants.ModId, "/probe/snapshotId",
-                "runtime probe snapshot identity does not match"));
         if (probe.Seed != request.Seed)
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DeterminismMismatch,
                 KaguyaStage8Constants.ModId, "/probe/seed",

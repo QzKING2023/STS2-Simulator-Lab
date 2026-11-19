@@ -8,6 +8,21 @@ $ErrorActionPreference = 'Stop'
 $lab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $snapshot = [IO.Path]::GetFullPath((Join-Path $lab $SnapshotRoot))
 $output = [IO.Path]::GetFullPath((Join-Path $lab $OutputRoot))
+$buildRoot = [IO.Path]::GetFullPath((Join-Path $lab '.build'))
+$buildPrefix = $buildRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+if (!$output.StartsWith($buildPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "OutputRoot must stay inside Lab .build: $output"
+}
+
+function Remove-SafeBuildDir([string]$path) {
+    if (Test-Path -LiteralPath $path) {
+        $item = Get-Item -LiteralPath $path -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Refusing to delete reparse point directory: $path"
+        }
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}
 
 function Sha256([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function RequireFile([string]$path) {
@@ -25,7 +40,7 @@ RequireFile $solverDll
 RequireFile $solverManifest
 RequireFile $solverLicense
 $solverOut = Join-Path $output 'phase4-current-combatsolver-0.51.5'
-if (Test-Path -LiteralPath $solverOut) { throw "Refusing to overwrite existing binary lock directory: $solverOut" }
+Remove-SafeBuildDir $solverOut
 New-Item -ItemType Directory -Path $solverOut -Force | Out-Null
 Copy-Item $solverDll (Join-Path $solverOut 'CombatSolver.dll')
 Copy-Item $solverManifest (Join-Path $solverOut 'CombatSolver.json')
@@ -46,7 +61,7 @@ $foreseerManifest = Join-Path $foreseerSource 'RandomForeseer.json'
 RequireFile $foreseerDll
 RequireFile $foreseerManifest
 $foreseerOut = Join-Path $output 'phase4-current-foreseer-0.15.2'
-if (Test-Path -LiteralPath $foreseerOut) { throw "Refusing to overwrite existing binary lock directory: $foreseerOut" }
+Remove-SafeBuildDir $foreseerOut
 New-Item -ItemType Directory -Path $foreseerOut -Force | Out-Null
 Copy-Item $foreseerDll (Join-Path $foreseerOut 'RandomForeseer.dll')
 Copy-Item $foreseerManifest (Join-Path $foreseerOut 'RandomForeseer.json')

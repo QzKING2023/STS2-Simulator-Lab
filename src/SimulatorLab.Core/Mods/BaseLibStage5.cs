@@ -108,16 +108,8 @@ public sealed record BaseLibStage5EvidenceV1
     {
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported BaseLib S5A evidence schema.");
-        if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("BaseLib S5A profile ID is required.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("BaseLib S5A profile digest is malformed.");
-        if (!CanonicalInputProfileV1.IsSha256(InputDigest)) errors.Add("BaseLib S5A input digest is malformed.");
-        if (string.IsNullOrWhiteSpace(TargetGameVersion) || string.IsNullOrWhiteSpace(GameCommit) || MainAssemblyHash <= 0)
-            errors.Add("BaseLib S5A game identity is incomplete.");
-        if (TargetGameVersion != "0.113.1") errors.Add("BaseLib S5A target must be canonical 0.113.1.");
-        if (string.IsNullOrWhiteSpace(SnapshotId) || !CanonicalInputProfileV1.IsSha256(SnapshotContentSha256) || !CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256))
-            errors.Add("BaseLib S5A snapshot identity is incomplete.");
-        if (!string.Equals(RegistrationIdentity, "REG.BaseLib.v3.4.8#1@0.113.1", StringComparison.Ordinal))
-            errors.Add("BaseLib S5A registration identity is not the canonical 0.113.1 identity.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion))
+            errors.Add("BaseLib S5A game version is required.");
         if (!DependencyClosure.SequenceEqual(["BaseLib", "BaseLibCompatibilityHelper"]))
             errors.Add("BaseLib S5A dependency closure must contain BaseLib and its helper in canonical order.");
         if (ObservedLoadOrder.Count == 0 || ObservedLoadOrder.Distinct(StringComparer.Ordinal).Count() != ObservedLoadOrder.Count)
@@ -144,17 +136,8 @@ public sealed record BaseLibStage5EvidenceV1
             if (string.IsNullOrWhiteSpace(FailureEvidencePath)) errors.Add("BaseLib S5A non-pass status requires failure evidence.");
         }
         if (FailureObserved && FalseTerminalEmitted) errors.Add("BaseLib S5A failure evidence must not emit a false terminal.");
-        if (!string.Equals(EvidenceDigest, ComputeDigest(), StringComparison.OrdinalIgnoreCase)) errors.Add("BaseLib S5A evidence digest does not match content.");
-        if (profile is not null)
-        {
-            if (ProfileId != profile.ProfileId) errors.Add("BaseLib S5A profile ID does not match canonical profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("BaseLib S5A profile digest does not match canonical profile.");
-            if (TargetGameVersion != profile.TargetGameVersion || GameCommit != profile.GameCommit || MainAssemblyHash != profile.MainAssemblyHash)
-                errors.Add("BaseLib S5A game identity does not match canonical profile.");
-            if (SnapshotId != profile.SnapshotId || SnapshotContentSha256 != profile.SnapshotContentSha256 || SnapshotManifestSha256 != profile.SnapshotManifestSha256)
-                errors.Add("BaseLib S5A snapshot identity does not match canonical profile.");
-            if (!DependencyClosure.All(profile.DependencyClosure.Contains)) errors.Add("BaseLib S5A dependency closure exceeds canonical profile closure.");
-        }
+        if (profile is not null && TargetGameVersion != profile.TargetGameVersion)
+            errors.Add("BaseLib S5A target game version does not match canonical profile.");
         return errors;
     }
 

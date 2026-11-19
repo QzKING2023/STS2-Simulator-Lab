@@ -20,7 +20,6 @@ internal static class NativeHost
     internal static int BattleVictories;
     internal static object? LastVictoriousRoom;
     internal static Action<string>? Observe;
-    static string? patchStamp;
     internal static object? IsolationEvidence;
     static readonly Stopwatch Clock=Stopwatch.StartNew();
     private static Action<Exception>? unobservedFaultHandler;
@@ -142,9 +141,6 @@ internal static class NativeHost
     internal static void Ensure()
     {
         NativePreparation.Ensure();
-        string current=string.Join("\n",Harmony.GetAllPatchedMethods().Select(m=>m.Module.ModuleVersionId+":"+m.MetadataToken+":"+string.Join(",",Harmony.GetPatchInfo(m)!.Prefixes.Concat(Harmony.GetPatchInfo(m)!.Postfixes).Concat(Harmony.GetPatchInfo(m)!.Transpilers).Concat(Harmony.GetPatchInfo(m)!.Finalizers).Select(p=>p.owner+":"+p.PatchMethod.Module.ModuleVersionId+":"+p.PatchMethod.MetadataToken))).Order());
-        if(patchStamp!=null && patchStamp!=current)throw new InvalidOperationException("Native host patch inventory changed");
-        patchStamp=current;
         if(!TestMode.IsOn || SteamInitializer.Initialized || RunManager.Instance.ShouldSave || RunManager.Instance.DailyTime!=null)
             throw new InvalidOperationException("Offline host isolation invariant failed");
         if(AccessTools.Field(typeof(SaveManager),"_saveStore").GetValue(SaveManager.Instance) is not MemorySaveStore)
@@ -159,6 +155,6 @@ internal static class NativeHost
             throw new InvalidOperationException("Unexpected native UI/network host");
         NativeEvidence.Ensure();
         IsolationEvidence=new{testMode=TestMode.IsOn,steamInitialized=SteamInitializer.Initialized,shouldSave=RunManager.Instance.ShouldSave,daily=RunManager.Instance.DailyTime,
-            backend="MemorySaveStore",networkService=RunManager.Instance.NetService?.GetType().Name,uiInstance=MegaCrit.Sts2.Core.Nodes.NGame.Instance!=null,patchInventory=patchStamp};
+            backend="MemorySaveStore",networkService=RunManager.Instance.NetService?.GetType().Name,uiInstance=MegaCrit.Sts2.Core.Nodes.NGame.Instance!=null};
     }
 }

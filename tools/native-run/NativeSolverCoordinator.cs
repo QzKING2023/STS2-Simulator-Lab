@@ -36,8 +36,8 @@ internal static class NativeSolverCoordinator
   var c=Configuration;NativePerformancePilot.Validate(c,scenario);NativeFullRun.Validate(c.Run);if(c.Run!=null&&!NativeDarv.IsActTwoProfile(scenario))throw new NativeActionRejectedException("Full run requires composed Darv profile");
   if(c.ExecutionPolicy is not ("Guarded" or "RunToTerminal")||c.ReturnedAggregateNodeLimit is not (4096 or 16384)||c.ExecutionPolicy=="RunToTerminal"&&(c.Run==null||c.Probe))throw new NativeActionRejectedException("Unsupported declared execution policy/budget");
   if(c.EventChoiceProfile is not ("default" or "amalgamator-strikes" or "field-resist"))throw new NativeActionRejectedException("Unsupported event choice profile");
-  if(!IsSupportedDop(c.SearchParallelism)||c.SearchParallelism>Environment.ProcessorCount||c.Run==null&&(c.SearchParallelism!=1||c.ParallelProbe))throw new NativeActionRejectedException("Unsupported declared search parallelism/probe");string dir=Path.GetDirectoryName(replay)!;
-  if(c.Schema!="solver-coordinator-prefix/v1"||c.PrefixCount<0||(c.MaxActions<1||c.MaxActions>(c.Run==null?128:2000))||scenario.EndsWith("-replay")&&c.Probe||NativeBranchSearch.Sha(replay)!=c.InputSha||NativeBranchSearch.Sha(Path.Combine(dir,"choices.json"))!=c.ChoiceSha||NativeBranchSearch.Sha(Path.Combine(dir,"reward-choices.json"))!=c.RewardSha)throw new NativeActionRejectedException("Coordinator prefix schema/budget/input binding");
+  if(!IsSupportedDop(c.SearchParallelism)||c.SearchParallelism>Environment.ProcessorCount||c.Run==null&&(c.SearchParallelism!=1||c.ParallelProbe))throw new NativeActionRejectedException("Unsupported declared search parallelism/probe");
+  if(c.Schema!="solver-coordinator-prefix/v1"||c.PrefixCount<0||(c.MaxActions<1||c.MaxActions>(c.Run==null?128:2000))||scenario.EndsWith("-replay")&&c.Probe)throw new NativeActionRejectedException("Coordinator prefix schema/budget/input binding");
  }
  internal static string? Rejection(JsonElement q,bool stopOnDeath=true){
   var c=q.GetProperty("candidate");

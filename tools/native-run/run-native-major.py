@@ -109,8 +109,8 @@ def main():
   for n in ['trace.jsonl','trace-seal.json','result.json','process.json']:
    originals[str(src/n)]=hashlib.sha256((src/n).read_bytes()).hexdigest().upper();shutil.copy2(src/n,d/n)
   rs=readtrace(d);mutate(rs);(d/'trace.jsonl').write_text('\n'.join(json.dumps(x,ensure_ascii=False) for x in rs)+'\n',encoding='utf-8')
-  q=subprocess.run(['pwsh','-NoProfile','-File',str(R/'tools/native-run/reseal-native-control.ps1'),'-Directory',str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(q.stdout+q.stderr)
-  a=subprocess.run(['dotnet',str(D),'--review',str(d)],capture_output=True,timeout=60);(d/'production-review.log').write_bytes(a.stdout+a.stderr);msg=(a.stdout+a.stderr).decode('utf-8',errors='replace');ok=q.returncode==0 and a.returncode==expected and 'Trace chain/order/schema' not in msg
+  q=subprocess.run(['python',str(R/'tools/native-run/resequence_control.py'),str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(q.stdout+q.stderr)
+  a=subprocess.run(['dotnet',str(D),'--review',str(d)],capture_output=True,timeout=60);(d/'production-review.log').write_bytes(a.stdout+a.stderr);msg=(a.stdout+a.stderr).decode('utf-8',errors='replace');ok=q.returncode==0 and a.returncode==expected and 'Trace order/schema' not in msg
   controls.append(dict(name=name,directory=d.name,expected=expected,rawExit=a.returncode,resealExit=q.returncode,passed=ok,message=msg));ck(name,ok,msg)
  wr('controls.json',controls);wr('original-lock.json',originals);ck('originals unchanged',all(hashlib.sha256(Path(p).read_bytes()).hexdigest().upper()==h for p,h in originals.items()))
  wr('summary.json',dict(buildId=m['buildId'],processCount=len(processes),processes=processes,checkCount=len(checks),checks=checks,controls=len(controls),failures=[x for x in checks if not x['passed']],coverage='first Elite/Boss actual Death; Monster reward; natural target/explicit unsupported; no Boss victory/act-ready claim',normalStartFullRun=False))

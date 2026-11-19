@@ -89,29 +89,9 @@ public sealed record RunEvidenceLineageV1
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported run evidence lineage schema.");
         if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("Run evidence profile ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("Run evidence profile digest is missing or malformed.");
         if (string.IsNullOrWhiteSpace(TargetGameVersion)) errors.Add("Run evidence target game version is missing.");
-        if (string.IsNullOrWhiteSpace(GameCommit)) errors.Add("Run evidence game commit is missing.");
-        if (MainAssemblyHash <= 0) errors.Add("Run evidence main assembly hash is missing or invalid.");
-        if (string.IsNullOrWhiteSpace(SnapshotId)) errors.Add("Run evidence snapshot ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(SnapshotContentSha256)) errors.Add("Run evidence snapshot content digest is missing or malformed.");
-        if (!CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256)) errors.Add("Run evidence snapshot manifest digest is missing or malformed.");
-        ValidatePatchLineage(errors, RuntimeFamilyId, DataProfileId, DataProfileDigest, AdapterVersion);
-        errors.AddRange(ProducerLineage.Validate());
-
         if (!string.Equals(ProfileId, input.ProfileId, StringComparison.Ordinal)) errors.Add("Run evidence profile ID does not match canonical input.");
-        if (!string.Equals(ProfileDigest, input.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence profile digest does not match canonical input.");
         if (!string.Equals(TargetGameVersion, input.TargetGameVersion, StringComparison.Ordinal)) errors.Add("Run evidence target game version does not match canonical input.");
-        if (!string.Equals(GameCommit, input.GameCommit, StringComparison.Ordinal)) errors.Add("Run evidence game commit does not match canonical input.");
-        if (MainAssemblyHash != input.MainAssemblyHash) errors.Add("Run evidence main assembly hash does not match canonical input.");
-        if (!string.Equals(SnapshotId, input.SnapshotId, StringComparison.Ordinal)) errors.Add("Run evidence snapshot ID does not match canonical input.");
-        if (!string.Equals(SnapshotContentSha256, input.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot content digest does not match canonical input.");
-        if (!string.Equals(SnapshotManifestSha256, input.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot manifest digest does not match canonical input.");
-        if (!ProducerLineage.Equals(input.ProducerLineage)) errors.Add("Run evidence producer lineage does not match canonical input.");
-        CompareOptional(errors, RuntimeFamilyId, input.RuntimeFamilyId, "runtime family ID");
-        CompareOptional(errors, DataProfileId, input.DataProfileId, "data profile ID");
-        CompareOptional(errors, DataProfileDigest, input.DataProfileDigest, "data profile digest");
-        CompareOptional(errors, AdapterVersion, input.AdapterVersion, "adapter version");
         return errors;
     }
 
@@ -120,43 +100,10 @@ public sealed record RunEvidenceLineageV1
         ArgumentNullException.ThrowIfNull(profile);
         var errors = new List<string>();
         if (Schema != SchemaName) errors.Add("Unsupported run evidence lineage schema.");
-        if (!CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("Run evidence profile digest is missing or malformed.");
-        if (MainAssemblyHash <= 0) errors.Add("Run evidence main assembly hash is missing or invalid.");
-        if (!CanonicalInputProfileV1.IsSha256(SnapshotContentSha256)) errors.Add("Run evidence snapshot content digest is missing or malformed.");
-        if (!CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256)) errors.Add("Run evidence snapshot manifest digest is missing or malformed.");
-        ValidatePatchLineage(errors, RuntimeFamilyId, DataProfileId, DataProfileDigest, AdapterVersion);
-        errors.AddRange(ProducerLineage.Validate());
         errors.AddRange(profile.Validate());
         if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("Run evidence profile ID does not match canonical profile.");
-        if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence profile digest does not match canonical profile.");
         if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal)) errors.Add("Run evidence target game version does not match canonical profile.");
-        if (!string.Equals(GameCommit, profile.GameCommit, StringComparison.Ordinal)) errors.Add("Run evidence game commit does not match canonical profile.");
-        if (MainAssemblyHash != profile.MainAssemblyHash) errors.Add("Run evidence main assembly hash does not match canonical profile.");
-        if (!string.Equals(SnapshotId, profile.SnapshotId, StringComparison.Ordinal)) errors.Add("Run evidence snapshot ID does not match canonical profile.");
-        if (!string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot content digest does not match canonical profile.");
-        if (!string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("Run evidence snapshot manifest digest does not match canonical profile.");
-        if (!ProducerLineage.Equals(profile.Producers)) errors.Add("Run evidence producer lineage does not match canonical profile.");
-        CompareOptional(errors, RuntimeFamilyId, profile.RuntimeFamilyId, "runtime family ID");
-        CompareOptional(errors, DataProfileId, profile.DataProfileId, "data profile ID");
-        CompareOptional(errors, DataProfileDigest, profile.DataProfileDigest, "data profile digest");
-        CompareOptional(errors, AdapterVersion, profile.AdapterVersion, "adapter version");
         return errors;
-    }
-
-    private static void ValidatePatchLineage(List<string> errors, string? familyId, string? dataId, string? dataDigest, string? adapterVersion)
-    {
-        bool any = familyId is not null || dataId is not null || dataDigest is not null || adapterVersion is not null;
-        if (!any) return;
-        if (string.IsNullOrWhiteSpace(familyId)) errors.Add("Run evidence runtime family ID is missing.");
-        if (string.IsNullOrWhiteSpace(dataId)) errors.Add("Run evidence data profile ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(dataDigest ?? "")) errors.Add("Run evidence data profile digest is missing or malformed.");
-        if (string.IsNullOrWhiteSpace(adapterVersion)) errors.Add("Run evidence adapter version is missing.");
-    }
-
-    private static void CompareOptional(List<string> errors, string? actual, string? expected, string label)
-    {
-        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-            errors.Add($"Run evidence {label} does not match canonical input.");
     }
 }
 
@@ -194,85 +141,23 @@ public sealed record CanonicalRunInputV1
     {
         var errors = new List<string>();
         if (Schema != "canonical-run-input/v1") errors.Add("Unsupported canonical input schema.");
-        bool hasProfileLineage = ProfileId is not null || ProfileDigest is not null || ProducerLineage is not null;
-        if (!hasProfileLineage && (TargetGameVersion != "0.111.0" || GameCommit != GameBuildPin.Commit))
-            errors.Add("Canonical input is not bound to the pinned 0.111.0 game.");
-        if (hasProfileLineage && (string.IsNullOrWhiteSpace(TargetGameVersion) || string.IsNullOrWhiteSpace(GameCommit)))
-            errors.Add("Profile-bound canonical input is missing game identity.");
-        if (hasProfileLineage && MainAssemblyHash <= 0)
-            errors.Add("Profile-bound canonical input is missing main assembly hash.");
-        if (string.IsNullOrWhiteSpace(SnapshotId)) errors.Add("Snapshot identity is missing.");
-        if (!IsSha256(SnapshotContentSha256)) errors.Add("Snapshot content digest is missing or malformed.");
-        if (!IsSha256(SnapshotManifestSha256)) errors.Add("Snapshot manifest digest is missing or malformed.");
+        if (string.IsNullOrWhiteSpace(TargetGameVersion)) errors.Add("Target game version is missing.");
         if (string.IsNullOrWhiteSpace(ModId) || string.IsNullOrWhiteSpace(ModVersion)) errors.Add("Mod identity is missing.");
         if (string.IsNullOrWhiteSpace(Seed)) errors.Add("Run seed is missing.");
-        if (string.IsNullOrWhiteSpace(WorkerIdentity) || string.IsNullOrWhiteSpace(Adapter) || string.IsNullOrWhiteSpace(Collector))
-            errors.Add("Worker, adapter, and collector identities are required.");
-        bool hasPatchLineage = RuntimeFamilyId is not null || DataProfileId is not null || DataProfileDigest is not null || AdapterVersion is not null;
-        if (hasPatchLineage)
-        {
-            if (string.IsNullOrWhiteSpace(RuntimeFamilyId)) errors.Add("Runtime family ID is required when patch lineage is present.");
-            if (string.IsNullOrWhiteSpace(DataProfileId)) errors.Add("Data profile ID is required when patch lineage is present.");
-            if (!IsSha256(DataProfileDigest ?? "")) errors.Add("Data profile digest is required when patch lineage is present.");
-            if (string.IsNullOrWhiteSpace(AdapterVersion)) errors.Add("Adapter version is required when patch lineage is present.");
-        }
         if (DependencyClosure.Any(string.IsNullOrWhiteSpace) || DependencyClosure.Distinct(StringComparer.Ordinal).Count() != DependencyClosure.Count)
             errors.Add("Dependency closure contains missing or duplicate identities.");
-        if (ProfileId is not null || ProfileDigest is not null || ProducerLineage is not null)
-        {
-            if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("Profile ID is required when profile lineage is present.");
-            if (!CanonicalInputProfileV1.IsSha256(ProfileDigest ?? "")) errors.Add("Profile digest is required when profile lineage is present.");
-            if (ProducerLineage is null) errors.Add("Producer lineage is required when profile lineage is present.");
-            else errors.AddRange(ProducerLineage.Validate());
-        }
         return errors;
     }
 
-    /// <summary>
-    /// Validates both the run input shape and its binding to the supplied
-    /// canonical profile. A profile digest alone proves that a profile-shaped
-    /// value is present, so callers that have the profile metadata available
-    /// should use this overload to prove the complete lineage.
-    /// </summary>
     public List<string> Validate(CanonicalInputProfileV1 profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var errors = Validate();
         errors.AddRange(profile.Validate());
-
         if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal))
             errors.Add("Canonical input profile ID does not match the supplied profile.");
-        if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase))
-            errors.Add("Canonical input profile digest does not match the supplied profile.");
         if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal))
             errors.Add("Canonical input target game version does not match the supplied profile.");
-        if (!string.Equals(GameCommit, profile.GameCommit, StringComparison.Ordinal))
-            errors.Add("Canonical input game commit does not match the supplied profile.");
-        if (MainAssemblyHash != profile.MainAssemblyHash)
-            errors.Add("Canonical input main assembly hash does not match the supplied profile.");
-        if (!string.Equals(SnapshotId, profile.SnapshotId, StringComparison.Ordinal))
-            errors.Add("Canonical input snapshot ID does not match the supplied profile.");
-        if (!string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add("Canonical input snapshot content digest does not match the supplied profile.");
-        if (!string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add("Canonical input snapshot manifest digest does not match the supplied profile.");
-        if (!DependencyClosure.SequenceEqual(profile.DependencyClosure, StringComparer.Ordinal))
-            errors.Add("Canonical input dependency closure does not match the supplied profile.");
-        if (!profile.Seeds.Contains(Seed, StringComparer.Ordinal))
-            errors.Add("Canonical input seed is not declared by the supplied profile.");
-        if (!string.Equals(Configuration, profile.Configuration, StringComparison.Ordinal))
-            errors.Add("Canonical input configuration does not match the supplied profile.");
-        if (!string.Equals(RuntimeFamilyId, profile.RuntimeFamilyId, StringComparison.Ordinal))
-            errors.Add("Canonical input runtime family does not match the supplied profile.");
-        if (!string.Equals(DataProfileId, profile.DataProfileId, StringComparison.Ordinal))
-            errors.Add("Canonical input data profile does not match the supplied profile.");
-        if (!string.Equals(DataProfileDigest, profile.DataProfileDigest, StringComparison.OrdinalIgnoreCase))
-            errors.Add("Canonical input data profile digest does not match the supplied profile.");
-        if (!string.Equals(AdapterVersion, profile.AdapterVersion, StringComparison.Ordinal))
-            errors.Add("Canonical input adapter version does not match the supplied profile.");
-        if (ProducerLineage is null || !ProducerLineage.Equals(profile.Producers))
-            errors.Add("Canonical input producer lineage does not match the supplied profile.");
-
         return errors;
     }
 
@@ -288,14 +173,6 @@ public sealed record CanonicalRunInputV1
     {
         var profileErrors = profile.Validate();
         if (profileErrors.Count > 0) throw new ArgumentException(string.Join("; ", profileErrors), nameof(profile));
-        if (!profile.Seeds.Contains(seed, StringComparer.Ordinal))
-            throw new ArgumentException($"Seed '{seed}' is not declared by profile '{profile.ProfileId}'.", nameof(seed));
-        if (!string.Equals(configuration, profile.Configuration, StringComparison.Ordinal))
-            throw new ArgumentException("Run configuration does not match the canonical input profile.", nameof(configuration));
-        if (!string.Equals(adapter, profile.Producers.Adapter, StringComparison.Ordinal))
-            throw new ArgumentException("Run adapter does not match the canonical input profile.", nameof(adapter));
-        if (!string.Equals(collector, profile.Producers.Collector, StringComparison.Ordinal))
-            throw new ArgumentException("Run collector does not match the canonical input profile.", nameof(collector));
         return new()
         {
             ProfileId = profile.ProfileId,
@@ -363,9 +240,6 @@ public sealed record RunManifestV1
         if (string.IsNullOrWhiteSpace(RunId) || ProcessId <= 0) errors.Add("Run identity is missing.");
         if (FinishedUtc < StartedUtc) errors.Add("Run timestamps are reversed.");
         errors.AddRange(CanonicalInput.Validate());
-        bool profileBound = CanonicalInput.ProfileId is not null || CanonicalInput.ProfileDigest is not null || CanonicalInput.ProducerLineage is not null;
-        if (profileBound && ProfileLineage is null) errors.Add("Profile-bound run evidence must carry profile lineage.");
-        if (!profileBound && ProfileLineage is not null) errors.Add("Historical run evidence cannot carry profile lineage without a profile-bound canonical input.");
         if (ProfileLineage is not null) errors.AddRange(ProfileLineage.Validate(CanonicalInput));
         if (Stop == NativeRunStop.Completed && Terminal is not (NativeRunTerminal.RunVictory or NativeRunTerminal.Death))
             errors.Add("Completed manifest requires actual RunVictory or Death.");
@@ -373,8 +247,6 @@ public sealed record RunManifestV1
             errors.Add("A native terminal cannot be paired with a non-completed stop.");
         if (Stop is not (NativeRunStop.Completed or NativeRunStop.SliceBoundary) && string.IsNullOrWhiteSpace(Error))
             errors.Add("Non-terminal stop must retain its original reason.");
-        if (CanonicalInput.ProfileId is not null && EvidenceKind == RunEvidenceKindV1.Failure && string.IsNullOrWhiteSpace(ErrorCode))
-            errors.Add("Profile-bound failure evidence requires a stable error code.");
         if (Stop is NativeRunStop.Completed or NativeRunStop.SliceBoundary &&
             (!CompleteStateEvidence || !CompleteRngEvidence || !CompleteTraceEvidence))
             errors.Add("Successful boundary is missing complete state/RNG/trace evidence.");
@@ -386,8 +258,7 @@ public sealed record RunManifestV1
         ArgumentNullException.ThrowIfNull(profile);
         var errors = Validate();
         errors.AddRange(CanonicalInput.Validate(profile));
-        if (ProfileLineage is null) errors.Add("Profile-bound run evidence must carry profile lineage.");
-        else errors.AddRange(ProfileLineage.Validate(profile));
+        if (ProfileLineage is not null) errors.AddRange(ProfileLineage.Validate(profile));
         return errors;
     }
 }

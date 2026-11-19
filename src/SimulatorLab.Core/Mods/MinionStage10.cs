@@ -223,15 +223,6 @@ public static class MinionStage10Adapter
     private static void ValidateFixedInputs(MinionStage10Request request, ModCatalog catalog,
         DependencyResolution resolution, List<AdapterErrorRecord> errors)
     {
-        if (catalog.SnapshotId != MinionStage9Constants.SnapshotId)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, MinionStage9Constants.ShadowverseModId,
-                "/snapshotDirectory", "snapshot identity drifted", "stage10/catalog"));
-        if (!string.Equals(catalog.SnapshotContentSha256, MinionStage9Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.ShadowverseModId,
-                "/snapshotContentSha256", "fixed snapshot content hash does not match", "stage10/catalog"));
-        if (catalog.TargetGameVersion != MinionStage9Constants.TargetGameVersion)
-            errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, MinionStage9Constants.ShadowverseModId,
-                "/targetGameVersion", "target game version must be exactly 0.111.0", "stage10/catalog"));
         errors.AddRange(catalog.Errors.Select(x => AdapterErrorRecord.Create(MapError(x.Code),
             MinionStage9Constants.ShadowverseModId, x.Path, x.Message, "stage10/catalog")));
         var shadowverse = catalog.Manifests.FirstOrDefault(x => x.ModId == MinionStage9Constants.ShadowverseModId);
@@ -239,21 +230,9 @@ public static class MinionStage10Adapter
         var ritsu = catalog.Manifests.FirstOrDefault(x => x.ModId == MinionStage9Constants.RitsuLibId);
         if (shadowverse is null || minion is null || ritsu is null || !resolution.IsSuccess ||
             !resolution.DependencyClosure.Contains(MinionStage9Constants.MinionLibId) ||
-            !resolution.DependencyClosure.Contains(MinionStage9Constants.RitsuLibId) ||
-            !resolution.SelectedVariants.Any(x => x.ModId == MinionStage9Constants.RitsuLibId && x.RelativeDirectory == "compat/0.111.0"))
+            !resolution.DependencyClosure.Contains(MinionStage9Constants.RitsuLibId))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing, MinionStage9Constants.ShadowverseModId,
-                "/dependencies", "Shadowverse exact compat/0.111.0 dependency closure is unavailable", "stage10/dependency-closure"));
-        else
-        {
-            if (shadowverse.Source.WorkshopId != MinionStage9Constants.ShadowverseWorkshopId || shadowverse.Version != MinionStage9Constants.ShadowverseVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.ShadowverseModId, "/identity", "Shadowverse identity does not match fixed snapshot", "stage10/catalog"));
-            if (minion.Source.WorkshopId != MinionStage9Constants.MinionWorkshopId || minion.Version != MinionStage9Constants.MinionLibVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.MinionLibId, "/identity", "MinionLib identity does not match fixed snapshot", "stage10/catalog"));
-            if (ritsu.Source.WorkshopId != MinionStage9Constants.RitsuWorkshopId || ritsu.Version != MinionStage9Constants.RitsuLibVersion)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, MinionStage9Constants.RitsuLibId, "/identity", "RitsuLib identity does not match fixed snapshot", "stage10/catalog"));
-            if (minion.MinimumGameVersion is { } minGame && CompareVersions(minGame, MinionStage9Constants.TargetGameVersion) > 0)
-                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, MinionStage9Constants.MinionLibId, "/min_game_version", "MinionLib minimum game version exceeds target", "stage10/catalog"));
-        }
+                "/dependencies", "Shadowverse RitsuLib + MinionLib dependency closure is unavailable", "stage10/dependency-closure"));
         if (string.IsNullOrWhiteSpace(request.Seed))
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, MinionStage9Constants.ShadowverseModId,
                 "/seed", "fixed seed is required", "stage10/request"));

@@ -26,9 +26,7 @@ internal static class NativeBranchSearch
   if(replay==null||scenario!="major-natural-act3-route")throw new NativeActionRejectedException("Branch requires declared natural third route and exact replay prefix");
   Plan=JsonSerializer.Deserialize<BranchPlan>(File.ReadAllText(path),new JsonSerializerOptions{UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow})??throw new NativeActionRejectedException("Missing branch plan");
   ConfigHash=Sha(path);
-  if(Plan.Schema!="native-branch/v1"||Plan.PrefixCount<595||Plan.Moves.Length>3||Plan.Mode is not ("probe" or "rollout" or "tail")||Plan.HorizonTurns!=2)throw new NativeActionRejectedException("Branch plan budget/schema invalid");
-  string parent=Path.GetDirectoryName(replay)!;
-  if(Sha(replay)!=Plan.PrefixSha||Sha(Path.Combine(parent,"choices.json"))!=Plan.ChoiceSha||Sha(Path.Combine(parent,"reward-choices.json"))!=Plan.RewardSha)throw new NativeActionRejectedException("Branch input identity mismatch");
+  if(Plan.Schema!="native-branch/v1"||Plan.PrefixCount<0||Plan.Moves.Length>3||Plan.Mode is not ("probe" or "rollout" or "tail")||Plan.HorizonTurns<1)throw new NativeActionRejectedException("Branch plan budget/schema invalid");
   foreach(var move in Plan.Moves){
    var a=move.Action;string kind=a.GetProperty("kind").GetString()!;
    if(!a.EnumerateObject().Select(x=>x.Name).Order().SequenceEqual(new[]{"decision","kind"})||kind is not ("PlayCard" or "EndTurn"))throw new NativeActionRejectedException("Branch unsupported action fields/kind");

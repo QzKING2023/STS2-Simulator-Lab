@@ -225,22 +225,11 @@ public static class RitsuStage7Adapter
 
     private static void ValidateFixedInputs(RitsuStage7Request request, ModCatalog catalog, DependencyResolution resolution, List<AdapterErrorRecord> errors)
     {
-        if (!string.Equals(catalog.SnapshotId, RitsuStage7Constants.SnapshotId, StringComparison.Ordinal)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, RitsuStage7Constants.ModId, "/snapshotDirectory", "snapshot must be the fixed 20261106-163352 snapshot"));
-        if (!string.Equals(catalog.SnapshotContentSha256, RitsuStage7Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, RitsuStage7Constants.ModId, "/snapshotContentSha256", "fixed snapshot content hash does not match"));
-        if (!string.Equals(catalog.TargetGameVersion, RitsuStage7Constants.TargetGameVersion, StringComparison.Ordinal)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, RitsuStage7Constants.ModId, "/targetGameVersion", "target game version must be exactly 0.111.0"));
         errors.AddRange(catalog.Errors.Select(x => AdapterErrorRecord.Create(MapError(x.Code), RitsuStage7Constants.ModId, x.Path, x.Message, "stage7/catalog")));
         var lex = catalog.Manifests.FirstOrDefault(x => x.ModId == RitsuStage7Constants.ModId);
         var baseLib = catalog.Manifests.FirstOrDefault(x => x.ModId == RitsuStage7Constants.BaseLibId);
         var ritsu = catalog.Manifests.FirstOrDefault(x => x.ModId == RitsuStage7Constants.RitsuLibId);
-        if (lex is null || baseLib is null || ritsu is null || !resolution.IsSuccess || !resolution.DependencyClosure.Contains(RitsuStage7Constants.RitsuLibId)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing, RitsuStage7Constants.ModId, "/dependencies", "LexNinja2 exact BaseLib + RitsuLib dependency closure is unavailable", "stage7/dependency-closure"));
-        else
-        {
-            if (lex.Source.WorkshopId != RitsuStage7Constants.WorkshopId) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, RitsuStage7Constants.ModId, "/workshopId", "LexNinja2 Workshop identity does not match fixed snapshot"));
-            if (lex.Version != RitsuStage7Constants.ModVersion) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, RitsuStage7Constants.ModId, "/version", "LexNinja2 version does not match fixed snapshot"));
-            if (baseLib.Version != RitsuStage7Constants.BaseLibVersion) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, RitsuStage7Constants.BaseLibId, "/version", "BaseLib must be exactly 3.4.7"));
-            if (ritsu.Version != RitsuStage7Constants.RitsuLibVersion) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, RitsuStage7Constants.RitsuLibId, "/version", "RitsuLib must be exactly 0.6.10"));
-            if (!resolution.SelectedVariants.Any(x => x.ModId == RitsuStage7Constants.RitsuLibId && x.RelativeDirectory == "compat/0.111.0")) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, RitsuStage7Constants.RitsuLibId, "/compatibility", "RitsuLib must select compat/0.111.0 exactly"));
-        }
+        if (lex is null || baseLib is null || ritsu is null || !resolution.IsSuccess || !resolution.DependencyClosure.Contains(RitsuStage7Constants.RitsuLibId)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DependencyMissing, RitsuStage7Constants.ModId, "/dependencies", "LexNinja2 BaseLib + RitsuLib dependency closure is unavailable", "stage7/dependency-closure"));
         if (string.IsNullOrWhiteSpace(request.Seed)) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, RitsuStage7Constants.ModId, "/seed", "fixed seed is required"));
         if (request.Actions is null || request.Actions.Count == 0) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.MissingField, RitsuStage7Constants.ModId, "/actions", "fixed action script is required"));
     }
@@ -249,8 +238,6 @@ public static class RitsuStage7Adapter
     {
         if (!probe.NativeRuntimeAvailable) AddUnsupported(errors, RitsuStage7Constants.ModId, "/runtime", probe.FailureMessage ?? "native runtime unavailable", probe.FailureCode ?? "stage7/native-runtime");
         if (probe.Schema != RitsuStage7Constants.ProbeSchema) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidFormat, RitsuStage7Constants.ModId, "/probe/schema", "unexpected RitsuLib runtime probe schema"));
-        if (probe.TargetGameVersion != RitsuStage7Constants.TargetGameVersion) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.UnsupportedVersion, RitsuStage7Constants.ModId, "/probe/targetGameVersion", "runtime probe target must be exactly 0.111.0"));
-        if (probe.SnapshotId != RitsuStage7Constants.SnapshotId) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, RitsuStage7Constants.ModId, "/probe/snapshotId", "runtime probe snapshot identity does not match"));
         if (probe.Seed != request.Seed) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DeterminismMismatch, RitsuStage7Constants.ModId, "/probe/seed", "runtime probe seed does not match fixed action script", "stage7/seed"));
         if (probe.Role != RitsuStage7Constants.ModId) errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.DataError, RitsuStage7Constants.ModId, "/probe/role", "runtime probe selected a different role"));
         if (string.IsNullOrWhiteSpace(probe.NativeBuildId) || string.IsNullOrWhiteSpace(probe.BuildContentKey)) AddUnsupported(errors, RitsuStage7Constants.ModId, "/probe/nativeBuild", "runtime probe is missing exact native build identity", "stage7/native-build-identity");

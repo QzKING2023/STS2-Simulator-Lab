@@ -172,8 +172,6 @@ public static class CombatCaptureValidator
         List<string> errors = [];
         if (root.Schema != "combat-root/v1") errors.Add("Unsupported root schema.");
         if (root.Header.Schema != "combat-case/v1") errors.Add("Unsupported case schema.");
-        if (root.Header.GameVersion != GameBuildPin.Version || root.Header.GameCommit != GameBuildPin.Commit || root.Header.MainAssemblyHash != GameBuildPin.MainAssemblyHash)
-            errors.Add($"Game build mismatch; expected {GameBuildPin.Version}/{GameBuildPin.Commit}/{GameBuildPin.MainAssemblyHash}.");
         if (string.IsNullOrWhiteSpace(root.Header.CharacterModelId) || string.IsNullOrWhiteSpace(root.Header.EncounterModelId))
             errors.Add("Character or encounter model ID is missing.");
         if (root.Header.InformationMode != InformationMode.OracleReplay) errors.Add("Exact replay requires OracleReplay mode.");

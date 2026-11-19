@@ -1,5 +1,7 @@
 # Evidence retention and workspace storage policy
 
+> **Superseded notice:** Sidecar `retention-manifest.json` generation, `backfill-run-retention-manifests.ps1` / `write-run-retention-manifest.ps1` / `test-evidence-retention.ps1`, scheduled cleanup wrappers, doc-reference scans, and hard byte/directory count blocks have been removed under [Defense Boundary Policy](DEFENSE_BOUNDARY_POLICY.md). `cleanup-workspace.ps1` now performs lightweight time-window cleanup under `.build/` with `-LiteralPath` and reparse-point safety. The text below is retained as historical M2 context.
+
 This policy applies after the M2-6 fixed roster matrix and M2-8 acceptance report are published. It preserves the irreversible M2 boundary and keeps failed, partial, blocked, unsupported, runtime-failure, and unrun outcomes auditable.
 
 ## Evidence classes

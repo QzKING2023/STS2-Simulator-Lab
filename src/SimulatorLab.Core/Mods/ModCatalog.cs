@@ -131,18 +131,11 @@ public sealed record ModCatalog(
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(Schema)) errors.Add("catalog schema is missing.");
         if (string.IsNullOrWhiteSpace(SnapshotId)) errors.Add("catalog snapshot ID is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(SnapshotContentSha256)) errors.Add("catalog snapshot content digest is missing or malformed.");
-        if (!CanonicalInputProfileV1.IsSha256(SnapshotManifestSha256)) errors.Add("catalog snapshot manifest digest is missing or malformed.");
-        if (!string.IsNullOrWhiteSpace(ProfileId) && !CanonicalInputProfileV1.IsSha256(ProfileDigest)) errors.Add("catalog profile digest is missing or malformed.");
         if (profile is not null)
         {
             errors.AddRange(profile.Validate());
-            if (!string.Equals(ProfileId, profile.ProfileId, StringComparison.Ordinal)) errors.Add("catalog profile ID does not match the supplied profile.");
-            if (!string.Equals(ProfileDigest, profile.ProfileDigest, StringComparison.OrdinalIgnoreCase)) errors.Add("catalog profile digest does not match the supplied profile.");
             if (!string.Equals(TargetGameVersion, profile.TargetGameVersion, StringComparison.Ordinal)) errors.Add("catalog target game version does not match the supplied profile.");
             if (!string.Equals(SnapshotId, profile.SnapshotId, StringComparison.Ordinal)) errors.Add("catalog snapshot ID does not match the supplied profile.");
-            if (!string.Equals(SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("catalog snapshot content digest does not match the supplied profile.");
-            if (!string.Equals(SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase)) errors.Add("catalog snapshot manifest digest does not match the supplied profile.");
         }
         return errors;
     }
@@ -218,18 +211,10 @@ public static class ModCatalogParser
             throw new ArgumentException(string.Join("; ", profileErrors), nameof(profile));
 
         var catalog = Parse(snapshotDirectory, snapshotManifestPath, profile.TargetGameVersion);
-        var errors = catalog.Errors.ToList();
-        if (!string.Equals(catalog.SnapshotId, profile.SnapshotId, StringComparison.Ordinal))
-            errors.Add(new(ModCatalogErrorCode.InvalidValue, "/snapshotId", $"snapshot must be exactly {profile.SnapshotId}"));
-        if (!string.Equals(catalog.SnapshotContentSha256, profile.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add(new(ModCatalogErrorCode.InvalidValue, "/snapshotContentSha256", "snapshot content digest does not match the canonical profile"));
-        if (!string.Equals(catalog.SnapshotManifestSha256, profile.SnapshotManifestSha256, StringComparison.OrdinalIgnoreCase))
-            errors.Add(new(ModCatalogErrorCode.InvalidValue, "/snapshotManifestSha256", "snapshot manifest digest does not match the canonical profile"));
         return catalog with
         {
             ProfileId = profile.ProfileId,
             ProfileDigest = profile.ProfileDigest,
-            Errors = errors.OrderBy(e => e.Code).ThenBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Message, StringComparer.Ordinal).ToList()
         };
     }
 

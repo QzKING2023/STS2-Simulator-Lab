@@ -56,11 +56,6 @@ public sealed record DataProfileV1
         if (Schema != SchemaName) errors.Add("Unsupported data profile schema.");
         if (string.IsNullOrWhiteSpace(ProfileId)) errors.Add("Data profile ID is missing.");
         if (string.IsNullOrWhiteSpace(TargetGameVersion)) errors.Add("Data profile target game version is missing.");
-        if (!CanonicalInputProfileV1.IsSha256(ContentDigest)) errors.Add("Data profile content digest is missing or malformed.");
-        if (DifferenceDigest is not null && !CanonicalInputProfileV1.IsSha256(DifferenceDigest))
-            errors.Add("Data profile difference digest is malformed.");
-        if (EvidenceRefs.Count == 0 || EvidenceRefs.Any(string.IsNullOrWhiteSpace) || EvidenceRefs.Distinct(StringComparer.Ordinal).Count() != EvidenceRefs.Count)
-            errors.Add("Data profile evidence references are missing or duplicated.");
         if (targetGameVersion is not null && !string.Equals(TargetGameVersion, targetGameVersion, StringComparison.Ordinal))
             errors.Add($"Data profile target game version does not match '{targetGameVersion}'.");
         return errors;

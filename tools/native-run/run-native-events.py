@@ -41,8 +41,8 @@ def main():
   for f in ['trace.jsonl','trace-seal.json','result.json','process.json']:
    src=out/source/f;originals[str(src)]=hashlib.sha256(src.read_bytes()).hexdigest().upper();shutil.copy2(src,d/f)
   rows=[json.loads(l) for l in (d/'trace.jsonl').read_text(encoding='utf-8-sig').splitlines()];mutate(rows);(d/'trace.jsonl').write_text('\n'.join(json.dumps(x,ensure_ascii=False) for x in rows)+'\n',encoding='utf-8')
-  p=subprocess.run(['pwsh','-NoProfile','-File',str(root/'tools/native-run/reseal-native-control.ps1'),'-Directory',str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(p.stdout+p.stderr)
-  q=subprocess.run(['dotnet',str(dll),'--review',str(d)],capture_output=True,timeout=60);message=(q.stdout+q.stderr).decode('utf-8',errors='replace');(d/'production-review.log').write_text(message,encoding='utf-8');ok=p.returncode==0 and q.returncode==expected and 'Trace chain/order/schema error' not in message
+  p=subprocess.run(['python',str(root/'tools/native-run/resequence_control.py'),str(d)],capture_output=True,timeout=60);(d/'reseal.log').write_bytes(p.stdout+p.stderr)
+  q=subprocess.run(['dotnet',str(dll),'--review',str(d)],capture_output=True,timeout=60);message=(q.stdout+q.stderr).decode('utf-8',errors='replace');(d/'production-review.log').write_text(message,encoding='utf-8');ok=p.returncode==0 and q.returncode==expected and 'Trace order/schema error' not in message
   controls.append(dict(name=name,source=source,directory=d.name,expected=expected,resealExit=p.returncode,rawExit=q.returncode,passed=ok,message=message));ck(name+' production control',ok,message)
   if i%20==0:print('controls',i+1,flush=True)
  wr('controls.json',controls);wr('original-packet-lock.json',originals);ck('originals preserved',all(hashlib.sha256(Path(p).read_bytes()).hexdigest().upper()==h for p,h in originals.items()))

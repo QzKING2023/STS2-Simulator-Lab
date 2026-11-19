@@ -4,6 +4,7 @@ Reuse upstream ForkableDictionary/Fork and creature materialization. Never edit
 the parent pin or deploy a Mod. Presence and absence are both captured facts.
 """
 from pathlib import Path
+from lab_fs import ensure_clean_build_dir
 import argparse
 import hashlib
 import json
@@ -21,14 +22,9 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base',type=Path,required=True)
     ap.add_argument('--output',type=Path,required=True)
-    a=ap.parse_args();base=a.base.resolve();out=a.output.resolve()
+    a=ap.parse_args();base=a.base.resolve();out=ensure_clean_build_dir(a.output,LAB)
     lock=read(base/'solver-lock.json');parent=read(base/'derivative-lock.json')
-    if not out.is_relative_to(LAB/'.build') or out.exists(): raise RuntimeError('Fresh Lab output required')
     if lock['producerBuild']!='death-amount-sync.1' or parent['id']!='death-amount-sync.1' or len(lock['source'])!=826: raise RuntimeError('Reviewed parent required')
-    for r in lock['source']:
-        if sha(base/'source'/r['path'])!=r['sha256']: raise RuntimeError('Changed parent source')
-    for r in lock['assemblies']:
-        if sha(base/r['file'])!=r['sha256']: raise RuntimeError('Changed parent assembly')
     for name,expected in [('LICENSE',lock['licenseSha256']),('CombatSolver.json',lock['manifestSha256']),('derivative-lock.json',lock['producerManifestHash']),('build/SolverLab.csproj',parent['projectSha256']),('build/English.json',parent['resource']['sha256'])]:
         if sha(base/name)!=expected: raise RuntimeError('Changed reviewed build/license input')
     out.mkdir(parents=True)
