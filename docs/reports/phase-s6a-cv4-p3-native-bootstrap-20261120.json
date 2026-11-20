@@ -1,0 +1,60 @@
+{
+  "schema": "cv4-s6a-native-bootstrap/v2",
+  "stage": "S6A",
+  "ticket": "CV-4",
+  "classification": "PARTIAL",
+  "stableCode": "RUN-E-TEARDOWN",
+  "modId": "P3MakotoMod",
+  "modVersion": "1.0.5",
+  "canonicalProfile": {
+    "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+    "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+    "targetGameVersion": "0.113.1",
+    "gameCommit": "d09d48e5",
+    "snapshotId": "workshop-snapshot-20261116-135113",
+    "runtimeFamilyId": "sts2-0.113.x",
+    "dataProfileId": "sts2-data-0.113.1"
+  },
+  "inputSummary": {
+    "seed": "CV4_P3_HEADLESS_E014362_01",
+    "buildManifest": ".build/native-build/s6a-selector-probe-20261120-r4/build-manifest.json",
+    "buildSourceRevision": "6fca1c8676f0d7551c6744d699817c209e6bdb97",
+    "nativeChoicesSha256": "F287B105B18C25664F39652F2489794E5554AE290B8411B98165A0432720CAFC",
+    "preflight": ".build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json",
+    "resolution": ".build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json",
+    "foundationConfig": ".build/runs/hefty-tablet-regression-fixed-20261120-config/foundation-config.json"
+  },
+  "run": {
+    "directory": ".build/runs/s6a-selector-probe-20261120-r4",
+    "manifest": ".build/runs/s6a-selector-probe-20261120-r4/run-manifest.json",
+    "process": ".build/runs/s6a-selector-probe-20261120-r4/process.json",
+    "trace": ".build/runs/s6a-selector-probe-20261120-r4/trace.jsonl",
+    "rawExit": 0,
+    "stop": "Completed",
+    "terminal": "Death",
+    "role": "CHARACTER.MAKOTO_YUKI",
+    "lastBoundary": "EndTurn:12",
+    "dispatched": 12,
+    "confirmed": 12,
+    "dataComplete": true
+  },
+  "gates": {
+    "registration": "PASS",
+    "roleSelection": "PASS",
+    "initialization": "PASS",
+    "teardown": "RUNTIME_FAILURE",
+    "flow": "OBSERVED_DEATH",
+    "content": "OPEN",
+    "stability": "PENDING_S6C"
+  },
+  "cleanup": {
+    "observerDetached": false,
+    "registryCleared": true,
+    "runtimeAlcTeardown": false,
+    "pendingTaskStateCleared": true,
+    "hostReferencesCleared": true,
+    "residualModPatchOwners": 0
+  },
+  "reproduction": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 -BuildManifest .build/native-build/s6a-selector-probe-20261120-r4/build-manifest.json -OutputDirectory .build/runs/s6a-selector-probe-20261120-r4 -Scenario foundation-fixture -Seed CV4_P3_HEADLESS_E014362_01 -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120"
+}
+

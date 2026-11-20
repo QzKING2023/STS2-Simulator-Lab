@@ -208,23 +208,40 @@ internal sealed class NativeChoices : ICardSelector
     static void Reject()=>throw new NotSupportedException("Native choice method not supported");
     static bool ChooseACard(MethodBase __originalMethod,object[] __args,ref Task<CardModel?> __result)
     {
+        var selector=NativeCardSelector.Selector;
+        if(selector is null)return true;
         var frame=new Frame(__originalMethod,__args,Current.Value);
         Current.Value=frame;
         try
         {
-            frame.Explicit=true;
-            var cards=((IReadOnlyList<CardModel>)__args[1]).ToArray();
-            var canSkip=(bool)__args[3];
-            var selected=Resolve(cards,canSkip?0:1,1,frame.Source);
-            var result=selected.FirstOrDefault();
-            NativeEvidence.Emit("choice-returned",new{id=frame.RequestId,objects=result==null?Array.Empty<object?>():[NativeIdentity.Ref(result)]});
-            __result=Task.FromResult<CardModel?>(result);
+            __result=ChooseACardThroughSelector(
+                (IReadOnlyList<CardModel>)__args[1],
+                (Player)__args[2],
+                frame,
+                selector);
             return false;
         }
         finally
         {
             Current.Value=frame.Parent;
         }
+    }
+    static async Task<CardModel?> ChooseACardThroughSelector(IReadOnlyList<CardModel> cards,Player player,Frame frame,ICardSelector selector)
+    {
+        if(cards.Count>3)throw new ArgumentException("Only works with less than 3 cards",nameof(cards));
+        if(cards.Count==0){Softlock();return null;}
+        InvokeNative("UndoEndTurnIfNecessary",player);
+        frame.Explicit=true;
+        var canSkip=(bool)frame.Args[3];
+        var selected=(await selector.GetSelectedCards(cards,canSkip?0:1,1)).FirstOrDefault();
+        InvokeNative("LogChoice",player,new CardModel?[]{selected});
+        NativeEvidence.Emit("choice-returned",new{id=frame.RequestId,objects=selected==null?Array.Empty<object?>():[NativeIdentity.Ref(selected)]});
+        return selected;
+    }
+    static void InvokeNative(string name,params object?[] args)
+    {
+        var method=AccessTools.Method(typeof(CardSelectCmd),name)??throw new MissingMethodException(typeof(CardSelectCmd).FullName,name);
+        method.Invoke(null,args);
     }
     static void Before(MethodBase __originalMethod,object[] __args,out Frame __state)
     {

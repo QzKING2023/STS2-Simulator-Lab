@@ -1,0 +1,48 @@
+{
+  "schema": "cv4-s6a-verification/v1",
+  "stage": "S6A",
+  "ticket": "CV-4",
+  "classification": "RUNTIME_FAILURE",
+  "stableCode": "RUN-E-ENGINE",
+  "canonicalProfile": {
+    "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
+    "profileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
+    "targetGameVersion": "0.113.1",
+    "gameCommit": "d09d48e5",
+    "snapshotId": "workshop-snapshot-20261116-135113"
+  },
+  "input": {
+    "modId": "P3MakotoMod",
+    "modVersion": "1.0.5",
+    "seed": "CV4_P3_S6A_01",
+    "buildManifest": ".build/native-build/headless-godot-e014362/build-manifest.json",
+    "buildSourceRevision": "e0143622f2030e4e65871634a3c355c29b4f054f",
+    "preflight": ".build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json",
+    "resolution": ".build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json"
+  },
+  "run": {
+    "directory": ".build/runs/s6a-probe-20261120",
+    "manifest": ".build/runs/s6a-probe-20261120/run-manifest.json",
+    "process": ".build/runs/s6a-probe-20261120/process.json",
+    "stderr": ".build/runs/s6a-probe-20261120/stderr.log",
+    "rawExit": 1,
+    "stop": "EngineError",
+    "lastBoundary": "boot",
+    "terminal": "Unknown",
+    "error": "BaseLib dependency rejection: BaseLibCompatibilityHelper was not loaded"
+  },
+  "gates": {
+    "foundation": "PARTIAL",
+    "roleSelection": "UNSUPPORTED",
+    "initialization": "RUNTIME_FAILURE",
+    "teardown": "RUNTIME_FAILURE",
+    "flow": "UNSUPPORTED",
+    "content": "UNSUPPORTED",
+    "stability": "UNSUPPORTED"
+  },
+  "lineageCheck": {
+    "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/validation/verify-phase6a-p3.ps1",
+    "result": "PASS"
+  },
+  "reproduction": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 -BuildManifest .build/native-build/headless-godot-e014362/build-manifest.json -OutputDirectory .build/runs/s6a-probe-20261120 -Scenario foundation-fixture -Seed CV4_P3_S6A_01 -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120"
+}
