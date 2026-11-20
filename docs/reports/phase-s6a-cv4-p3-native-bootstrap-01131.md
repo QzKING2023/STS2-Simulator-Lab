@@ -65,6 +65,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.
   -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120
 ```
 
-## Next unique entry
+## Follow-up status
 
-S6B may run only as a retained diagnostic stop using a fresh seed. It must not claim first battle, reward, leave-combat, or cleanup until the RitsuLib/Godot initialization crash and the missing BaseLibCompatibilityHelper fixture dependency are resolved.
+The `Godot.FileAccess..cctor` crash was resolved by commit `e014362` through the Headless Godot adapter. A fresh build bound to that commit and the same canonical profile reached a real `Death` in the P3 foundation fixture. The original crash remains retained as historical S6A evidence and no longer blocks later P3 execution.
+
+Current follow-up evidence and the remaining independent `HeftyTablet` card-selection failure are recorded in [`phase-s6c-cv4-p3-stability-01131.md`](phase-s6c-cv4-p3-stability-01131.md).

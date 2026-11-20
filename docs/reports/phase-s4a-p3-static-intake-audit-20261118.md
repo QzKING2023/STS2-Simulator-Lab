@@ -4,9 +4,9 @@ Date: 2026-11-18 (Asia/Shanghai)
 
 ## Result
 
-**PARTIAL (static intake), with an UNSUPPORTED profile-bound preflight stop.** The frozen `0.113.1` snapshot contains `P3MakotoMod@1.0.5` and its declared direct dependency. The package bytes, manifest identity, dependency closure, PE identity, and resource-level names are auditable. The canonical worker attempt cannot load the dependency closure because the exact `STS2-RitsuLib` `0.113.1` variant is absent (`MOD-W003`). No native action, lifecycle checkpoint, flow gate, content gate, or stability claim is made.
+**PARTIAL (static intake), with an UNSUPPORTED profile-bound preflight stop.** The frozen `0.113.1` snapshot contains `P3MakotoMod@1.0.5` and its declared direct dependency. The package bytes, manifest identity, dependency closure, PE identity, and resource-level names are auditable. The canonical worker attempt cannot load the dependency closure because the exact `STS2-RitsuLib` `0.113.1` variant is absent (`MOD-W003`). Native action, lifecycle checkpoint, flow gate, content gate, and stability remain unobserved.
 
-Static discovery success would not establish gameplay compatibility. In particular, a DLL/PCK inventory, constructor/type names, or managed worker discovery cannot substitute for a native `RunVictory`/`Death` and per-content lifecycle evidence.
+Static discovery covers package structure. Native compatibility requires `RunVictory`/`Death` and per-content lifecycle evidence.
 
 ## Canonical profile and input summary
 
@@ -31,9 +31,9 @@ The immutable S1 profile is the canonical input for this audit. The older `phase
 | `P3MakotoMod.json` `min_game_version` | `0.113.0` | **UNKNOWN / insufficient**: minimum-version hint is not source-version evidence under `GLOSSARY.md`. |
 | `compat-target` / explicit target manifest | No P3 `compat-target` file or target field found in its 3-file package | **UNSUPPORTED** for source identity |
 | PE assembly identity | `P3MakotoMod`, assembly version `1.0.0.0`, unsigned; no `0.111.0`, `0.113.0`, or `0.113.1` string in PE bytes | **UNKNOWN** source game version |
-| Directory / Workshop version | `3837782508`, package `1.0.5` | Package identity only; cannot prove game source version |
+| Directory / Workshop version | `3837782508`, package `1.0.5` | Package identity; game source version unproven |
 
-Therefore the source game version is not proven. The package may be treated as an input with an unknown source identity only for a fail-closed preflight; it must not be inferred as `0.113.0` or `0.113.1` from the minimum version.
+The source game version is unproven. The package remains an input with unknown source identity for fail-closed preflight. The minimum version does not establish `0.113.0` or `0.113.1`.
 
 ## Dependency closure and exact variants
 
@@ -62,7 +62,7 @@ Static string/metadata discovery in the DLL indicates broad content families and
 - card, power, potion, relic, event, enemy/intent, status and skill symbols;
 - Makoto-specific pools, merchant/reward hooks, Persona switching, Theurgy and action-point/music/UI patches.
 
-The profile-bound S4A static intake seam [`P3MakotoStaticIntake.cs`](../../src/SimulatorLab.Core/Mods/P3MakotoStaticIntake.cs) repeats this read-only metadata pass without loading the Mod and records 867 deterministic candidate units: 203 Card, 458 Power, 5 Relic, 3 Potion, 2 Event, and 196 Persona. It also records 3,855 deterministic `res://` resource path signals from the PCK. These are static discovery candidates only; they do not prove native registration identities, construction/activation/cleanup checkpoints, or interaction-contract evidence. Lifecycle status remains `Unrun` until a profile-bound worker can load the exact dependency closure and emit `mod-worker-discovery/v1` evidence.
+The profile-bound S4A static intake seam [`P3MakotoStaticIntake.cs`](../../src/SimulatorLab.Core/Mods/P3MakotoStaticIntake.cs) repeats this read-only metadata pass without loading the Mod and records 867 deterministic candidate units: 203 Card, 458 Power, 5 Relic, 3 Potion, 2 Event, and 196 Persona. It also records 3,855 deterministic `res://` resource path signals from the PCK. These are static discovery candidates. Native registration identities, construction/activation/cleanup checkpoints, and interaction-contract evidence remain unobserved. Lifecycle status remains `Unrun` until a profile-bound worker loads the exact dependency closure and emits `mod-worker-discovery/v1` evidence.
 
 ## Evidence paths and observed stops
 
@@ -112,4 +112,4 @@ Expected stable stop: `MOD-W003|STS2-RitsuLib|blocking|no exact compatibility va
 | Content gate | **UNSUPPORTED / Unrun** | No lifecycle evidence for any frozen P3 content unit. |
 | Stability contract | **UNRUN** | No current-profile primary/repeat/replay/failure set. |
 
-Open follow-up is to acquire or explicitly bridge an exact profile-bound `STS2-RitsuLib` `0.113.1` variant, prove P3 source identity from manifest/compat-target/assembly evidence, rerun the worker under the S1 profile, freeze the append-only content inventory, and only then begin native P3 slices. This report does not claim visible-policy compatibility, platform capability compatibility, flow compatibility, or complete content compatibility.
+Open follow-up is to acquire or explicitly bridge an exact profile-bound `STS2-RitsuLib` `0.113.1` variant, prove P3 source identity from manifest/compat-target/assembly evidence, rerun the worker under the S1 profile, freeze the append-only content inventory, and only then begin native P3 slices. Visible-policy compatibility, platform capability compatibility, flow compatibility, and complete content compatibility remain unverified.

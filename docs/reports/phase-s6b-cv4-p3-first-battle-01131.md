@@ -43,6 +43,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.
   -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120
 ```
 
-## Next entry
+## Follow-up status
 
-S6C aggregates independent Primary, Repeat, Replay, and Failure paths using the same fixed profile and a fresh S6C seed. It retains the crash as the run classification and leaves first-battle, reward, leave-combat, and cleanup checkpoints explicitly uncovered.
+The startup crash recorded here is historical. Commit `e014362` adds the Headless Godot adapter, and a fresh build now crosses RitsuLib initialization and reaches a real P3 `Death` under the canonical profile.
+
+Continue with the current S6C follow-up report. The remaining runtime issue is a separate `HeftyTablet` card-selection `RUN-E-ENGINE` failure on another seed.

@@ -9,7 +9,7 @@
 - Target game `v0.113.1`, commit `d09d48e5`, main assembly hash `358281912`.
 - Profile `sts2-0.113.1-workshop-snapshot-20261116-135113`, digest `bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a`.
 - Dependency closure `BaseLib -> BaseLibCompatibilityHelper -> STS2-RitsuLib -> CombatSolver / RandomForeseer`.
-- Current binary locks are staged under `.build/pinned-inputs/phase4-current-combatsolver-0.51.5` and `.build/pinned-inputs/phase4-current-foreseer-0.15.2`. The original source locks remain historical and are not reused as current evidence.
+- Current binary locks are staged under `.build/pinned-inputs/phase4-current-combatsolver-0.51.5` and `.build/pinned-inputs/phase4-current-foreseer-0.15.2`. The original source locks remain historical evidence.
 
 ## Attempts
 

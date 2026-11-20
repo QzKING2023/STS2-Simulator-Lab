@@ -2,7 +2,7 @@
 
 Date: 2026-11-16 (Asia/Shanghai)
 
-This read-only check binds the game side of the canonical input profile. The live installation was not modified; the separate ignored `.build/pinned-inputs/sts2-0.113.1` directory contains only the 21 files required by the local input lock and is not submitted to Git.
+This read-only check binds the game side of the canonical input profile. The separate ignored `.build/pinned-inputs/sts2-0.113.1` directory contains the 21 files required by the local input lock.
 
 | Input | Observed value | Evidence |
 |---|---|---|
@@ -31,4 +31,4 @@ Get-FileHash (Join-Path $game 'data_sts2_windows_x86_64\sts2.dll') -Algorithm SH
 Get-Content 'D:\SteamLibrary\steamapps\appmanifest_2868840.acf'
 ```
 
-Status: **PASS** for release identity verification. This report does not by itself certify Workshop snapshot completeness or runtime compatibility; those are separate phase-zero inputs.
+Status: **PASS** for release identity verification. Workshop snapshot completeness and runtime compatibility are separate phase-zero inputs.

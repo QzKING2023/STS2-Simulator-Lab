@@ -1,29 +1,62 @@
 # `0.113.x` 跨版本适配：单会话阶段执行路径
 
-更新：2026-11-17。每个阶段都必须在一个新会话内完成：一个 seam、一个语义集或一个 Mod，阶段结束时集成、验证、审查并产生一个提交。当前 `0.113.1` 快照的 role-bearing 分母只有 `P3MakotoMod`；`MinionLib` 是 foundation，CVC 是适配器/functional 输入，旧 Watcher 等阵容只作历史对照或未来新快照准入，不能直接套入当前分母。
+更新：2026-11-19。每个阶段都必须在一个新会话内完成：一个 seam、一个语义集或一个 Mod，阶段结束时集成、验证、审查并产生一个提交。当前 `0.113.1` 快照的 role-bearing 分母只有 `P3MakotoMod`；`MinionLib` 是 foundation，CVC 是适配器/functional 输入，旧 Watcher 等阵容只作历史对照或未来新快照准入，不能直接套入当前分母。
 
-## 共享启动契约
+## 模式 A：日常探索 / 排障（Probe / Fix，配合 `$stop-that-shit`）
 
-在新会话中粘贴本节，再粘贴一个阶段提示词。主会话从上一阶段提交开始，不依赖上一会话聊天上下文；子代理不提交、不推送，主会话集成后为整个阶段创建唯一提交。
+当你在阶段内排查崩溃、验证单次提交或做状态汇总（而不是做最终阶段提交/里程碑封版）时，使用以下轻量契约，避免反复验证、多路重跑和防御性废话：
+
+```text
+工作目录：D:\STS2-Simulator-Lab
+模式：Probe / Fix（非 Gate 收口）
+
+先读取：AGENTS.md、docs/architecture/DEFENSE_BOUNDARY_POLICY.md，以及本任务直接相关的输入报告或源码；除非涉及术语定义或特定 ADR 边界，不预读 GLOSSARY.md、历史 M1 文档或无关 ADR。
+
+验证预算：
+- 最多执行 1 次目标切片 + 1 次直接受影响检查（未改 C#/schema/contract 代码时跳过 Core.Checks）。
+- 若现有 .build/ 产物的源码摘要与 HEAD 一致，直接复用，禁止仅因更新 manifest 的 sourceRevision 字段而重新 build。
+- 命中目标崩溃消失或出现新的下游独立报错时立即停止，不自动扩展到 Repeat/Replay/Failure 四路或额外 seed 对照。
+
+推理与表达：常规核对/验证用 medium；仅原生崩溃或深层 C# 修改用 high（high 卡住再升 xhigh）。只用一句话正向声明实测范围（Verified: <提交/构建>, <命令>, <结果>），不堆砌“不代表/不等于/未证明”免责声明。
+```
+
+### 配合 `stop-that-shit` / `stss` 的推荐起手式
+
+> 说明：`stop-that-shit` 的 Guard 会拦截只读模式下的写文件、未授权依赖、超额子代理和冗余哈希，但**不会限制只读验证命令的次数**；因此在 `monitor` / `answer` 时应同时写明**命令上限**与**复用已有 build**，必要时用 `$stss` 收紧输出文风：
+
+```text
+# 1) 快速状态/下一步问答（去废话）
+$stop-that-shit answer -- $ask-matt 项目当前到哪一步、下一步做什么？按 AGENTS.md 正向声明范围，省略免责套话。
+
+# 2) 单次提交验证（防反复重跑 / 防重建）
+$stop-that-shit monitor -- 仅用现有 build（源码摘要匹配 HEAD 则不重建），跑 1 次 P3 primary 验证 <目标崩溃> 是否消失；拿到明确结果即停，不扩展 Repeat/Replay/Failure，不写免责声明。
+
+# 3) 对已有冗长报告做去废话重写
+$stss rewrite -- 保留事实、数字、路径和真实阻塞，删去防御性套话。
+```
+
+## 模式 B：阶段收口 / Gate 验收（Closeout）
+
+在**新建阶段提交**或执行 `S6C` / `S8B` / `S9A` / `S10` 等明确门禁收口时，在新会话中粘贴本节，再粘贴下方对应阶段提示词。主会话从上一阶段提交开始，不依赖上一会话聊天上下文；子代理不提交、不推送，主会话集成后为整个阶段创建唯一提交。
 
 ```text
 工作目录：D:\STS2-Simulator-Lab
 
 先读取：AGENTS.md、GLOSSARY.md、相关 ADR、上一阶段提交、本阶段输入报告和本提示词。
 
-主会话建议模型：文档/契约/编排用 gpt-6.2-sol / high；Godot、程序集加载、native 崩溃或进程隔离用 gpt-6.2-astra / high。Native-heavy 阶段由 gpt-6.2-astra / high 直接承担主会话。
+主会话建议模型：文档/契约/编排用 gpt-6.2-sol / medium（复杂变更用 high）；Godot、程序集加载、native 崩溃或进程隔离用 gpt-6.2-astra / high。Native-heavy 阶段由 gpt-6.2-astra / high 直接承担主会话。
 
 子代理由主会话自动路由，最多同时 3 个。派发前记录：任务标签 → 能力/推理要求 → 自动选定模型 → 独占文件/产物；调用 collaboration.spawn_agent 时显式传 fork_turns="none"、model、reasoning_effort，不允许模型继承。
 
-路由：机械 audit/hash/manifest/report → gpt-6-luna/medium；涉及兼容性结论、preflight 或 lineage 的 audit → gpt-6.2-sol/medium；implementation/schema/fixture/script → gpt-6.2-sol/high；native/godot/assembly/crash/runtime → gpt-6.2-astra/high；review/test/verification → gpt-6.2-sol/medium；hard native diagnosis → gpt-6.2-astra/xhigh。
+路由：机械 audit/hash/manifest/report → gpt-6-luna/medium；涉及兼容性结论、preflight 或 lineage 的 audit → gpt-6.2-sol/medium；implementation/schema/fixture/script → gpt-6.2-sol/high；native/godot/assembly/crash/runtime → gpt-6.2-astra/high；review/test/verification → gpt-6.2-sol/medium；hard native diagnosis → gpt-6.2-astra/xhigh（仅 high 无法定位时）。
 
 使用 collaboration.spawn_agent 时必须传 fork_turns="none"、model 和 reasoning_effort。子代理不提交、不推送、不修改其他子代理的文件；主会话负责集成。
 
-每阶段运行：
+每阶段收口运行：
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore
 git diff --check
 
-阶段完成标准：范围内行为已实现，或稳定分类为 PASS/PARTIAL/UNSUPPORTED/RUNTIME_FAILURE；没有未解释的 BLOCKED、Unrun 或悬空失败。报告包含 canonical profile、输入摘要、证据路径、复现命令和后续范围。
+阶段完成标准：范围内行为已实现，或稳定分类为 PASS/PARTIAL/UNSUPPORTED/RUNTIME_FAILURE；没有未解释的 BLOCKED、Unrun 或悬空失败。报告包含 canonical profile、输入摘要、证据路径、复现命令和后续范围（正向陈述，不堆砌免责套话）。
 
 收口顺序：集成子代理结果 → TDD 红绿循环 → 受影响测试 → code-review（Standards + Spec）→ git diff --check → 只暂存本阶段文件 → 一个阶段提交。
 

@@ -4,7 +4,7 @@ Captured UTC: 2026-11-16T08:23:33Z (local capture session)
 
 ## Result
 
-**PASS** for immutable snapshot capture and inventory verification. The source Workshop tree was copied byte-for-byte into a new snapshot directory. The prior snapshots remain untouched. This report does not submit or package any game or Workshop binary; `local-mods/` is ignored by Git.
+**PASS** for snapshot capture and inventory verification. The source Workshop tree was copied byte-for-byte into a new snapshot directory. Prior snapshots remain untouched. `local-mods/` is ignored by Git.
 
 ## Canonical snapshot identity
 

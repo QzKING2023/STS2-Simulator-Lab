@@ -2,7 +2,7 @@
 
 日期：2026-11-18（Asia/Shanghai）
 审计范围：`0.113.x` runtime compatibility family、`0.113.0`/`0.113.1` data-profile 分离，以及 family 选择不得覆盖 patch 数值差异。
-写入范围：本报告只新增 `docs/reports/phase-s1c-*`；没有修改生产代码、输入快照或其他代理文件。
+写入范围：`docs/reports/phase-s1c-*`。
 
 ## 结论
 
@@ -50,9 +50,9 @@ The active canonical JSON carries `runtimeFamily`, `dataProfile`, and independen
 | Patch-specific data profile for `0.113.0` | Fixture identity only; no canonical `0.113.0` profile digest, card/value table, or numeric evidence | **PARTIAL** |
 | Patch-specific data profile for `0.113.1` | Active profile carries `sts2-data-0.113.1` and digest lineage, but evidence is identity-only fixture data | **PARTIAL** |
 | RitsuLib package variants | Current snapshot contains `compat/0.107.1`, `compat/0.111.0`, `compat/0.113.0`; no `compat/0.113.1` | **UNSUPPORTED** for exact current target |
-| Runtime execution of family/data split | No fresh-process 0.113.0-vs-0.113.1 comparison was run in S1C | **PARTIAL** (evidence absent; do not infer numerical equivalence) |
+| Runtime execution of family/data split | No fresh-process 0.113.0-vs-0.113.1 comparison was run in S1C | **PARTIAL** (numerical equivalence unverified) |
 
-The three RitsuLib variant DLLs have distinct hashes in the frozen manifest (`0.111.0` runtime DLL `82aa...ae2`, `0.113.0` runtime DLL `439f...dae`, and distinct PDB/XML rows). This proves that a directory/version label alone cannot be treated as data identity. It does not prove card/value equivalence or difference.
+The three RitsuLib variant DLLs have distinct hashes in the frozen manifest (`0.111.0` runtime DLL `82aa...ae2`, `0.113.0` runtime DLL `439f...dae`, and distinct PDB/XML rows). A directory/version label alone cannot establish data identity. Card/value equivalence remains unestablished.
 
 ## Reproduction commands and observed results
 
@@ -86,7 +86,7 @@ Observed result: exit 1, `snapshot row count drifted (expected '108', actual '11
 
 ## Scope and follow-up
 
-S1C does not claim `0.113.0` numerical correctness, `0.113.1` numerical completeness, or family adapter runtime compatibility.
+S1C leaves `0.113.0` numerical correctness, `0.113.1` numerical completeness, and family adapter runtime compatibility open.
 
 Next minimum scope:
 

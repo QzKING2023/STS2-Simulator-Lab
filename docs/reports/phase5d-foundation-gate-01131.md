@@ -6,7 +6,7 @@
 
 **PARTIAL** with stable code `FOUNDATION-GATE-PARTIAL`. The current `0.113.1` foundation denominator has three required capability groups. BaseLib reaches registration and initializer entry, then ends in `RUNTIME_FAILURE/RUN-E-PROCESS` before the minimum action and cleanup. RitsuLib stops as `UNSUPPORTED/SNAPSHOT-VARIANT-UNSUPPORTED` because the exact `compat/0.113.1` directory is absent. MinionLib has profile-bound worker discovery and isolation, while the native lifecycle remains `PARTIAL/MINION-S5C-LIFECYCLE-INCOMPLETE`.
 
-The rollup keeps historical `0.111.0` evidence and regression checks visible without counting them as current-profile foundation success. No capability is left as `BLOCKED` or Unrun in the rollup denominator. Unsupported prerequisites are retained with their stable stop codes and reproduction paths.
+The rollup keeps historical `0.111.0` evidence and regression checks visible. Current-profile foundation success counts only current-profile evidence. The rollup denominator contains no `BLOCKED` or `Unrun` capability. Unsupported prerequisites are retained with their stable stop codes and reproduction paths.
 
 ## Canonical profile
 

@@ -44,7 +44,7 @@ pwsh -NoProfile -File tools/maintenance/cleanup-workspace.ps1 -DryRun -BeforeUtc
 pwsh -NoProfile -File tools/maintenance/cleanup-workspace.ps1 -DryRun -BeforeUtc 2026-11-01T00:00:00Z -RetentionDays 14
 ```
 
-两次 dry-run 的规范化输出一致：`workspace-cleanup candidates=0 logical=0 B`。原始输出暂存于 ignored `.build/s0a-cleanup-dryrun-1.txt`、`.build/s0a-cleanup-dryrun-2.txt`，两者 SHA-256 都是 `fb7b82a4d827eefbc1c4ea93a8214e9e6f25494643aa2b950d6222bd96221283`；inventory 的只读输出为 `.build/s0a-inventory-output.txt`（SHA-256 `f2cbaee13f7258a2bb2e483dd7ba0da9360a61b2d9cd50e744e36665491d6ecc`），审计 JSON 为 `.build/cleanup-workspace-last.json`（SHA-256 `0ea9f1296a83aee5a0c026128c0bc95b438591a40e4992696a96029302d25405`）。这些是 transient transcripts，不是提交输入；固定 cutoff、命令和摘要足以重建它们。
+两次 dry-run 的规范化输出一致：`workspace-cleanup candidates=0 logical=0 B`。原始输出暂存于 ignored `.build/s0a-cleanup-dryrun-1.txt`、`.build/s0a-cleanup-dryrun-2.txt`，两者 SHA-256 都是 `fb7b82a4d827eefbc1c4ea93a8214e9e6f25494643aa2b950d6222bd96221283`；inventory 的只读输出为 `.build/s0a-inventory-output.txt`（SHA-256 `f2cbaee13f7258a2bb2e483dd7ba0da9360a61b2d9cd50e744e36665491d6ecc`），审计 JSON 为 `.build/cleanup-workspace-last.json`（SHA-256 `0ea9f1296a83aee5a0c026128c0bc95b438591a40e4992696a96029302d25405`）。这些是 transient transcripts。固定 cutoff、命令和摘要足以重建它们。
 
 ## 后续范围
 

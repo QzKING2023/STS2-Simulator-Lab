@@ -5,7 +5,7 @@ Canonical profile：`sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1`  �
 
 ## 结论
 
-**PASS（fixture/classifier contract）；runtime scope remains explicit.** The harmless API-drift fixture is replayable and classified `Repaired`; legacy IL, foundation binding, resource/native extension, and major gameplay change are replayable `Unsupported` stops. `Ready` and `Repaired` are the only outcomes that can continue to a runner. No fixture promotes preflight to a flow, content, or stability gate.
+**PASS（fixture/classifier contract）；runtime scope remains explicit.** The harmless API-drift fixture is replayable and classified `Repaired`; legacy IL, foundation binding, resource/native extension, and major gameplay change are replayable `Unsupported` stops. `Ready` and `Repaired` are the only outcomes that can continue to a runner. Preflight remains separate from flow, content, and stability gates.
 
 ## Input summary and evidence
 

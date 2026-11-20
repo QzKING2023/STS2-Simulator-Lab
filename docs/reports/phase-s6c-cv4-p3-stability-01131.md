@@ -1,83 +1,50 @@
-# S6C / CV-4 P3Makoto lifecycle and stability matrix
+# S6C / CV-4 P3Makoto lifecycle and stability update
 
 Date: 2026-11-19 (Asia/Shanghai)
 
-## Classification
+## Historical S6C failure
 
-**RUNTIME_FAILURE** with stable `RUN-E-PROCESS` (`0xC0000005`) across four independent fresh processes. Primary, Repeat, Replay, and Failure all terminate during the same RitsuLib `ModDataStore` path when Godot `FileAccess` is initialized. The cohort has no native Victory or Death and does not claim one.
+The original S6C cohort used profile `sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1`, profile digest `20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067`, game `0.113.1` commit `d09d48e5`, snapshot `workshop-snapshot-20261116-135113`, seed `CV4_P3_S6C_01`, runtime family `sts2-0.113.x`, data profile `sts2-data-0.113.1`, and runtime evidence `native-game-full-run-01131-current-workshop`.
 
-## Canonical input and lineage
+Primary, Repeat, Replay, and Failure all exited with `-1073741819` (`0xC0000005`) during `Godot.FileAccess..cctor` from `STS2RitsuLib.Data.ModDataStore.InitializeGlobal`. The retained run directories are:
 
-| Field | Value |
-|---|---|
-| Profile | `sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1` |
-| Profile digest | `20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067` |
-| Game | `0.113.1`, `d09d48e5`, main assembly hash `358281912` |
-| Snapshot | `workshop-snapshot-20261116-135113` |
-| Seed | `CV4_P3_S6C_01` |
-| Runtime family | `sts2-0.113.x` |
-| Data profile | `sts2-data-0.113.1` |
-| Runtime evidence | `native-game-full-run-01131-current-workshop` |
-
-The state/RNG/trace and lineage summary is [`phase-s6c-cv4-p3-state-rng-trace-01131.json`](phase-s6c-cv4-p3-state-rng-trace-01131.json). All four paths carry the same canonical profile, preflight, runtime-evidence resolution, and build lineage.
-
-## Lifecycle matrix
-
-| Checkpoint | Status | Evidence |
+| Path | Run directory | Stop |
 |---|---|---|
-| Registration | `RUNTIME_FAILURE` | RitsuLib initializer crashed before ModelDb completion |
-| Role selection | `UNSUPPORTED` | no character identity emitted |
-| Initialization | `RUNTIME_FAILURE` | `Godot.FileAccess..cctor` access violation |
-| First battle entry/effect | `UNSUPPORTED` | combat room and action were unreachable |
-| Reward boundary | `UNSUPPORTED` | no battle victory occurred |
-| Leave combat | `UNSUPPORTED` | combat lifecycle was not entered |
-| Teardown | `RUNTIME_FAILURE` | process crashed before cleanup |
+| Primary | `.build/runs/cv4-s6c-primary-20261119` | `ProcessCrashed` |
+| Repeat | `.build/runs/cv4-s6c-repeat-20261119` | `ProcessCrashed` |
+| Replay | `.build/runs/cv4-s6c-replay-20261119` | `ProcessCrashed` |
+| Failure | `.build/runs/cv4-s6c-failure-20261119` | `ProcessCrashed` |
 
-The complete machine-readable matrix is [`phase-s6c-cv4-p3-lifecycle-matrix-01131.json`](phase-s6c-cv4-p3-lifecycle-matrix-01131.json). `UNSUPPORTED` entries are deliberate reachability stops. They are not empty or unrun rows.
+The historical gate result was Foundation `PARTIAL`, Flow `UNSUPPORTED`, Content `UNSUPPORTED`, and Stability `PASS`. Registration, initialization, and teardown were `RUNTIME_FAILURE`; role selection, combat, reward, and leave-combat were `UNSUPPORTED`.
 
-## Interaction risk
+This evidence remains the historical record for the pre-`e014362` runner. Its machine-readable files remain unchanged: [`phase-s6c-cv4-p3-lifecycle-matrix-01131.json`](phase-s6c-cv4-p3-lifecycle-matrix-01131.json), [`phase-s6c-cv4-p3-interaction-risk-01131.json`](phase-s6c-cv4-p3-interaction-risk-01131.json), and [`phase-s6c-cv4-p3-state-rng-trace-01131.json`](phase-s6c-cv4-p3-state-rng-trace-01131.json).
 
-The interaction table is [`phase-s6c-cv4-p3-interaction-risk-01131.json`](phase-s6c-cv4-p3-interaction-risk-01131.json). Registration ordering and cleanup are `RUNTIME_FAILURE`. Role, content, combat, reward, persistence, and visible-policy contracts are `UNSUPPORTED` because the process stopped before their execution boundary.
+## Resolution verification
 
-## Primary / Repeat / Replay / Failure
+Commit `e0143622f2030e4e65871634a3c355c29b4f054f` adds the Headless Godot adapter and native tripwire. A fresh build bound to that commit completed with 0 errors and 12 warnings. Its manifest records `sourceRevision=e0143622f2030e4e65871634a3c355c29b4f054f` at `.build/native-build/headless-godot-e014362/build-manifest.json`.
 
-| Path | Run directory | Raw exit | Stop | Terminal |
-|---|---|---:|---|---|
-| Primary | `.build/runs/cv4-s6c-primary-20261119` | `-1073741819` (`0xC0000005`) | `ProcessCrashed` | none |
-| Repeat | `.build/runs/cv4-s6c-repeat-20261119` | `-1073741819` (`0xC0000005`) | `ProcessCrashed` | none |
-| Replay | `.build/runs/cv4-s6c-replay-20261119` | `-1073741819` (`0xC0000005`) | `ProcessCrashed` | none |
-| Failure | `.build/runs/cv4-s6c-failure-20261119` | `-1073741819` (`0xC0000005`) | `ProcessCrashed` | none |
+The Core suite passed all 260 contract checks, including the Headless Godot and native tripwire checks.
 
-Stability is `PASS` because all four fresh processes agree on the raw exit and failure surface. State and RNG digests are deliberately absent because no run state was created. Trace status is `RUNTIME_FAILURE` because the trace file is empty after the initialization crash. No false terminal was emitted.
+Using the same canonical profile and seed `CV4_P3_HEADLESS_01`, the new primary and repeat runs both completed without the old crash:
 
-## Gate rollup
+| Path | Run directory | Terminal | Stop | Raw exit | Last boundary |
+|---|---|---|---|---:|---|
+| Primary | `.build/runs/verify-headless-p3-e014362-same-seed-20261119` | `Death` | `Completed` | `0` | `EndTurn:11` |
+| Repeat | `.build/runs/verify-headless-p3-e014362-same-seed-repeat-20261119` | `Death` | `Completed` | `0` | `EndTurn:11` |
 
-| Gate | Result |
-|---|---|
-| Foundation | `PARTIAL` |
-| Flow | `UNSUPPORTED` |
-| Content | `UNSUPPORTED` |
-| Stability | `PASS` |
+Both runs contain complete state, RNG, and trace evidence. Their stderr contains no `FileAccess`, `0xC0000005`, native tripwire, or crash signal.
 
-The user-observed `RunVictory` in the runtime compatibility evidence remains package/runtime observation only. It does not close the structured P3 flow or content gates.
+## Current classification
 
-## Reproduction
+| Area | Status | Evidence |
+|---|---|---|
+| `Godot.FileAccess..cctor` startup crash | `RESOLVED` | e014362 build and same-seed primary/repeat |
+| P3 narrow flow slice | `REAL DEATH` | `EndTurn:11`, raw exit `0` |
+| Foundation gate | `PARTIAL` | Existing CV-5 foundation matrix |
+| Complete content gate | `OPEN` | Full P3 content matrix remains to be run |
 
-```powershell
-$env:SIMULATORLAB_FOUNDATION_FIXTURE='1'
-$env:SIMULATORLAB_FOUNDATION_CONFIG=(Resolve-Path '.build/runs/cv4-s6a-native-manual-20261119/foundation-config.json').Path
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 `
-  -BuildManifest .build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json `
-  -OutputDirectory .build/runs/cv4-s6c-primary-20261119 `
-  -Scenario foundation-fixture -Seed CV4_P3_S6C_01 `
-  -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json `
-  -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json `
-  -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json `
-  -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120
-```
+A different seed, `CV4_P3_HEADLESS_E014362_01`, reached a separate `RUN-E-ENGINE` failure in `HeftyTablet → CardSelectCmd.FromChooseACardScreen`. Its evidence is retained at `.build/runs/verify-headless-p3-e014362-primary-20261119`. This is the current runtime issue for that path and does not reopen the resolved `Godot.FileAccess..cctor` crash.
 
-Run the same command in fresh output directories with `-RunKind repeat`, `-RunKind replay`, and `-RunKind failure` to reproduce the cohort.
+## Next entry
 
-## Issue #47
-
-This report is the closing evidence for CV-4. The GitHub comment and close operation for issue #47 are external integration actions and are attempted after local verification.
+Continue P3 content and interaction coverage, then isolate the `HeftyTablet` card-selection failure on its own seed. The old `Godot.FileAccess..cctor` crash is retained for lineage and no longer blocks subsequent work.

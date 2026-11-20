@@ -1,6 +1,6 @@
 # 阶段 1：当前 `0.113.1` Mod 输入审计
 
-输入：`workshop-snapshot-20261116-135113`、真实游戏 `v0.113.1 / d09d48e5`。旧的 13 项快照审计仍保留在 [phase1-01131-input-audit.md](phase1-01131-input-audit.md) 作为历史基线。
+输入：`workshop-snapshot-20261116-135113`、真实游戏 `v0.113.1 / d09d48e5`。旧的 13 项快照审计保留在 [phase1-01131-input-audit.md](phase1-01131-input-audit.md) 作为历史基线。
 
 ## 状态
 

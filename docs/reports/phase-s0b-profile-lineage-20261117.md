@@ -5,7 +5,7 @@
 
 ## 结论
 
-**PASS（S0B lineage freeze; full profile schema remains PARTIAL for S1）**。当前 canonical profile 是 `0.113.1` 的新输入边界；`0.111.0` 只作为 historical/affected lineage。旧证据没有改名、重打包或提升为当前 profile。profile digest、snapshot digest、依赖闭包、seed、configuration 和 producer/collector identity 均能从仓库文件重建并由现有 contract checks 验证。规范要求的显式 runtime family、patch data profile 和独立 adapter version 字段尚未进入 `canonical-input-profile/v1`，按 S1B/S1C 留为 **PARTIAL**，不在 S0B 伪造补齐。
+**PASS（S0B lineage freeze; full profile schema remains PARTIAL for S1）**。当前 canonical profile 是 `0.113.1` 的新输入边界；`0.111.0` 只作为 historical/affected lineage。旧证据没有改名、重打包或提升为当前 profile。profile digest、snapshot digest、依赖闭包、seed、configuration 和 producer/collector identity 均能从仓库文件重建并由现有 contract checks 验证。规范要求的显式 runtime family、patch data profile 和独立 adapter version 字段尚未进入 `canonical-input-profile/v1`，按 S1B/S1C 留为 **PARTIAL**，S1B/S1C 负责补齐这些字段。
 
 ## 当前 profile（active revalidation）
 
@@ -37,7 +37,7 @@ Historical game lock: `.build/pinned-inputs/sts2-0.111.0/input-lock.json` (relea
 
 ## Explicit downstream stop
 
-The current snapshot has no exact `STS2-RitsuLib/compat/0.113.1` directory and no exact `RandomForeseer` target directory. The static resolver therefore retains `SNAPSHOT-VARIANT-UNSUPPORTED`; this is a downstream preflight/foundation stop, not a profile-freeze failure. A 0.111.0 variant, directory name, minimum-version hint, or old run cannot satisfy the current profile.
+The current snapshot has no exact `STS2-RitsuLib/compat/0.113.1` directory and no exact `RandomForeseer` target directory. The static resolver retains `SNAPSHOT-VARIANT-UNSUPPORTED` as the downstream preflight/foundation stop. A 0.111.0 variant, directory name, minimum-version hint, or old run cannot satisfy the current profile.
 
 The already-produced runtime stops remain classified and retained rather than hidden:
 
@@ -45,7 +45,7 @@ The already-produced runtime stops remain classified and retained rather than hi
 - current Mod worker: `RUNTIME_FAILURE / MOD-W003`, `.build/runs/mod-worker-20261116-144305-.../run-manifest.json`;
 - Eleanor historical route: `UNSUPPORTED / HISTORICAL-INPUT-MISSING`, `.build/runs/stage2-historical-0111-.../verification.json`.
 
-These stops are evidence for later CV-2/CV-3 work and do not change the frozen profile identity.
+These stops feed CV-2/CV-3 work. The frozen profile identity remains unchanged.
 
 ## Contract verification
 

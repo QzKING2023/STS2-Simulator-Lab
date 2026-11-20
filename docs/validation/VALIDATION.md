@@ -1,3 +1,5 @@
+> **适用范围说明：** 下文记录 **M1（`v0.111.0`）历史校验入口与固定输入锁**；其中 `2026-11-03` 默认验收段落及静态 SHA-256 说明不适用于当前 `0.113.x` 日常排障，当前规则以 [AGENTS.md](../../AGENTS.md)、[Defense Boundary Policy](../architecture/DEFENSE_BOUNDARY_POLICY.md) 与 [CROSS_VERSION_EXECUTION_PATH.md](../prompts/CROSS_VERSION_EXECUTION_PATH.md) 为准。
+
 > 2026-11-04 最终状态：M1 在固定原版 Ironclad/A0 声明范围验收通过。最终构建自然 RunVictory464、两次同构建重放和六固定种子各自真实 Death/重放已核验；旧失败、独立 legacy 构建和未覆盖项保留。详见 [M1_FINAL_ACCEPTANCE.md](../milestones/M1_FINAL_ACCEPTANCE.md)。以下按时间保留历史记录；其中未完成声明不是最新状态。
 
 # Validation setup

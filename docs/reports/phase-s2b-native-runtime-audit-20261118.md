@@ -3,7 +3,7 @@
 Date: 2026-11-18 (Asia/Shanghai)
 Scope: current `0.113.1` native build/run evidence, Godot initialization, process crashes, and stable runtime classifications.
 
-Canonical profile: sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1, digest 20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067. The older b2bbf9d... build artifacts are retained as affected evidence; they do not establish current-profile runtime success.
+Canonical profile: sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1, digest 20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067. The older b2bbf9d... build artifacts remain affected evidence. Current-profile runtime success remains unestablished.
 
 ## Classification
 
@@ -18,7 +18,7 @@ The retained native build manifests under `.build/native-build/phase4-current-pr
 - profile `sts2-0.113.1-workshop-snapshot-20261116-135113`, digest `bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a`;
 - profile-bound build schema `native-build/v2` and current toolchain `10.0.201`.
 
-The build step itself can pass. This does not imply that a Mod initializer or Godot-native process can run.
+A passing build does not demonstrate that a Mod initializer or Godot-native process can run.
 
 ## Fresh-process failure sequence
 

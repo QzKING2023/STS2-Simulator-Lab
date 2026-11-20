@@ -64,6 +64,7 @@ v1 只允许声明式的 API、元数据、加载路径、Harmony 目标和资�
 - 当前快照按 `affects_gameplay` 和依赖角色分类的 role-bearing 分母只有 `P3MakotoMod`；MinionLib 是 foundation dependency，CVC 是适配器/functional 输入。旧 M2 的 Watcher/Aemeath/Kaguya 等阵容属于历史快照或未来新 snapshot 准入，不能直接迁移进当前分母。
 - RitsuLib 当前没有精确 `compat/0.113.1` 目录；现有 `compat/0.113.0` 不能改名冒充精确变体，但已经有实际运行证据时可按 ADR-0010 作为 runtime-evidence 选择。
 - BaseLib、MinionLib 的 worker 发现/隔离子 seam 有证据，但 foundation 整体仍为 `PARTIAL`；RitsuLib 精确变体选择和 Native 组合仍有明确的失败分类。
+- 提交 `e014362` 的 Headless Godot 适配已消除 `Godot.FileAccess..cctor` 的 `0xC0000005` 启动崩溃。绑定该提交和当前 canonical profile 的 P3 primary/repeat 均以真实 `Death`、退出码 `0` 和完整 state/RNG/trace evidence 完成。后续 P3 工作需单独处理 `HeftyTablet → CardSelectCmd.FromChooseACardScreen` 的 `RUN-E-ENGINE` 错误，该错误不再归类为 Godot 启动崩溃。
 - CVC 只作为黑盒行为参考；现有 ADR-0008 的 clean-room 和许可边界继续有效。
 - 当前工作区有大量未提交修改和新文件。它们必须先分类，再与本路线合并或归档；不能按“未跟踪”一律删除。
 

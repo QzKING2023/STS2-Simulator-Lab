@@ -1,3 +1,5 @@
+> **归档范围说明：** 本页记录 **M1（`v0.111.0`）已封版历史来源**，仅作历史审计索引，不构成当前 `0.113.x` 日常验证/排障的构建或重跑要求；当前验证规则见 [AGENTS.md](../../AGENTS.md) 与 [Defense Boundary Policy](../architecture/DEFENSE_BOUNDARY_POLICY.md)。
+
 > 2026-11-04 最终状态：M1 在固定原版 Ironclad/A0 声明范围验收通过。最终构建自然 RunVictory464、两次同构建重放和六固定种子各自真实 Death/重放已核验；旧失败、独立 legacy 构建和未覆盖项保留。详见 [M1_FINAL_ACCEPTANCE.md](../milestones/M1_FINAL_ACCEPTANCE.md)。以下按时间保留历史记录；其中未完成声明不是最新状态。
 
 > 2026-11-04 M1 batch06：保持 Guarded 默认，统一显式终态策略；修复三处真实差分。六固定样本已有实际 Death，但仅 EVAL03–06 完成最终构建 live/replay（1,479 差分步、24,692 状态/RNG观察一致）；EVAL01/02 仍须最终构建补跑，M1 未通过，未提交推送。见[验证](../milestones/M1_ACCEPTANCE_TERMINAL_VALIDATION.md)、[交接](../milestones/M1_ACCEPTANCE_TERMINAL_NEXT_HANDOFF.md)。以下保留旧构建证据。

@@ -4,7 +4,7 @@
 
 **PARTIAL** with stable code `MINION-S5C-LIFECYCLE-INCOMPLETE`.
 
-The current `0.113.1` profile contains MinionLib `0.7.0`. A fresh worker process proved profile-bound discovery, assembly ownership, approved snapshot reads, collectible load-context teardown, and write isolation. The minimum native MinionLib action remains unsupported with stable code `MINION-S5C-NATIVE-UNOBSERVED`. The rerun stopped before discovery with `EnvironmentBlocked/MOD-W009` because the profile-bound preflight report was not supplied. No historical `0.111.0` Minion/Shadowverse probe is promoted to current evidence. The overall S5C slice remains partial because isolation is covered while native lifecycle capabilities are unsupported.
+The current `0.113.1` profile contains MinionLib `0.7.0`. A fresh worker process proved profile-bound discovery, assembly ownership, approved snapshot reads, collectible load-context teardown, and write isolation. The minimum native MinionLib action remains unsupported with stable code `MINION-S5C-NATIVE-UNOBSERVED`. The rerun stopped before discovery with `EnvironmentBlocked/MOD-W009` because the profile-bound preflight report was not supplied. Historical `0.111.0` Minion/Shadowverse probes remain historical evidence. The overall S5C slice remains partial because isolation is covered while native lifecycle capabilities are unsupported.
 
 The rerun manifest is `.build/runs/mod-worker-20261118-043642-412-19f97555269f4a2aa04dabf496bb0190/run-manifest.json`. The retained discovery/isolation manifest is `.build/runs/mod-worker-20261117-022136-739-2faed4ce0740473d81e9e0138bbd1a40/run-manifest.json`.
 

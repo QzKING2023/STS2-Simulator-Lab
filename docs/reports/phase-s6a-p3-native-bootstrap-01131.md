@@ -34,7 +34,7 @@ lineage. They are not reused for this slice.
 ## Fresh-process diagnostic probes
 
 These probes exercise only the profile-bound preflight stop and its repeatability.
-They do not claim the S6C stability/content gate because native loading was
+The S6C stability/content gate remains open because native loading was
 unreachable.
 
 | Path | Run directory | Classification | Stable code | Native action |
