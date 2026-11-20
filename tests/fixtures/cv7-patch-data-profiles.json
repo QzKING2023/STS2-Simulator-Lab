@@ -1,0 +1,83 @@
+{
+  "schema": "patch-data-profile-catalog/v1",
+  "runtimeFamilyId": "sts2-0.113.x",
+  "differenceDigest": "cv7-difference-inventory-01130-01131",
+  "profiles": [
+    {
+      "schema": "patch-data-profile/v1",
+      "profileId": "sts2-data-0.113.0-cv7",
+      "targetGameVersion": "0.113.0",
+      "runtimeFamilyId": "sts2-0.113.x",
+      "contentDigest": "cv7-content-0.113.0",
+      "evidenceRefs": ["fixture/cv7/0.113.0/data-profile"],
+      "observations": [
+        { "observationId": "card-makoto-opening-cost", "category": "card", "subjectId": "P3MakotoMod.card.opening-strike", "field": "cost", "value": "1", "evidenceRef": "fixture/cv7/0.113.0/card" },
+        { "observationId": "value-makoto-max-hp", "category": "value", "subjectId": "P3MakotoMod.character.makoto", "field": "maxHp", "value": "75", "evidenceRef": "fixture/cv7/0.113.0/value" },
+        { "observationId": "content-makoto-reward-pool", "category": "content", "subjectId": "P3MakotoMod.reward.pool", "field": "entries", "value": "base+makoto", "evidenceRef": "fixture/cv7/0.113.0/content" }
+      ]
+    },
+    {
+      "schema": "patch-data-profile/v1",
+      "profileId": "sts2-data-0.113.1-cv7",
+      "targetGameVersion": "0.113.1",
+      "runtimeFamilyId": "sts2-0.113.x",
+      "contentDigest": "cv7-content-0.113.1",
+      "evidenceRefs": ["fixture/cv7/0.113.1/data-profile"],
+      "observations": [
+        { "observationId": "card-makoto-opening-cost", "category": "card", "subjectId": "P3MakotoMod.card.opening-strike", "field": "cost", "value": "2", "evidenceRef": "fixture/cv7/0.113.1/card" },
+        { "observationId": "value-makoto-max-hp", "category": "value", "subjectId": "P3MakotoMod.character.makoto", "field": "maxHp", "value": "80", "evidenceRef": "fixture/cv7/0.113.1/value" },
+        { "observationId": "content-makoto-reward-pool", "category": "content", "subjectId": "P3MakotoMod.reward.pool", "field": "entries", "value": "base+makoto+patch", "evidenceRef": "fixture/cv7/0.113.1/content" }
+      ]
+    }
+  ],
+  "differences": [
+    {
+      "differenceId": "cv7-card-opening-cost",
+      "category": "card",
+      "subjectId": "P3MakotoMod.card.opening-strike",
+      "field": "cost",
+      "profileObservationIds": { "sts2-data-0.113.0-cv7": "card-makoto-opening-cost", "sts2-data-0.113.1-cv7": "card-makoto-opening-cost" },
+      "profileValues": { "sts2-data-0.113.0-cv7": "1", "sts2-data-0.113.1-cv7": "2" },
+      "evidenceRef": "fixture/cv7/differences/card-opening-cost"
+    },
+    {
+      "differenceId": "cv7-value-makoto-max-hp",
+      "category": "value",
+      "subjectId": "P3MakotoMod.character.makoto",
+      "field": "maxHp",
+      "profileObservationIds": { "sts2-data-0.113.0-cv7": "value-makoto-max-hp", "sts2-data-0.113.1-cv7": "value-makoto-max-hp" },
+      "profileValues": { "sts2-data-0.113.0-cv7": "75", "sts2-data-0.113.1-cv7": "80" },
+      "evidenceRef": "fixture/cv7/differences/makoto-max-hp"
+    },
+    {
+      "differenceId": "cv7-content-reward-pool",
+      "category": "content",
+      "subjectId": "P3MakotoMod.reward.pool",
+      "field": "entries",
+      "profileObservationIds": { "sts2-data-0.113.0-cv7": "content-makoto-reward-pool", "sts2-data-0.113.1-cv7": "content-makoto-reward-pool" },
+      "profileValues": { "sts2-data-0.113.0-cv7": "base+makoto", "sts2-data-0.113.1-cv7": "base+makoto+patch" },
+      "evidenceRef": "fixture/cv7/differences/reward-pool"
+    }
+  ],
+  "regressionFixtures": [
+    { "fixtureId": "cv7-01130-card", "profileId": "sts2-data-0.113.0-cv7", "category": "card", "observationId": "card-makoto-opening-cost", "expectedValue": "1", "observedValue": "1", "independent": true, "evidenceRef": "fixture/cv7/regression/0.113.0/card" },
+    { "fixtureId": "cv7-01130-value", "profileId": "sts2-data-0.113.0-cv7", "category": "value", "observationId": "value-makoto-max-hp", "expectedValue": "75", "observedValue": "75", "independent": true, "evidenceRef": "fixture/cv7/regression/0.113.0/value" },
+    { "fixtureId": "cv7-01130-content", "profileId": "sts2-data-0.113.0-cv7", "category": "content", "observationId": "content-makoto-reward-pool", "expectedValue": "base+makoto", "observedValue": "base+makoto", "independent": true, "evidenceRef": "fixture/cv7/regression/0.113.0/content" },
+    { "fixtureId": "cv7-01131-card", "profileId": "sts2-data-0.113.1-cv7", "category": "card", "observationId": "card-makoto-opening-cost", "expectedValue": "2", "observedValue": "2", "independent": true, "evidenceRef": "fixture/cv7/regression/0.113.1/card" },
+    { "fixtureId": "cv7-01131-value", "profileId": "sts2-data-0.113.1-cv7", "category": "value", "observationId": "value-makoto-max-hp", "expectedValue": "80", "observedValue": "80", "independent": true, "evidenceRef": "fixture/cv7/regression/0.113.1/value" },
+    { "fixtureId": "cv7-01131-content", "profileId": "sts2-data-0.113.1-cv7", "category": "content", "observationId": "content-makoto-reward-pool", "expectedValue": "base+makoto+patch", "observedValue": "base+makoto+patch", "independent": true, "evidenceRef": "fixture/cv7/regression/0.113.1/content" }
+  ],
+  "report": {
+    "schema": "patch-data-validation-report/v1",
+    "status": "PARTIAL",
+    "runtimeFamilyStatus": "PASS",
+    "dataProfileStatus": "PARTIAL",
+    "runtimeFamilyId": "sts2-0.113.x",
+    "profiles": ["sts2-data-0.113.0-cv7", "sts2-data-0.113.1-cv7"],
+    "differenceCount": 3,
+    "regressionFixtureCount": 6,
+    "independentFixtureCount": 6,
+    "unrunFixtureCount": 0,
+    "evidenceRefs": ["fixture/cv7/patch-data-profiles", "fixture/cv7/difference-inventory", "fixture/cv7/minimum-regression-fixtures"]
+  }
+}

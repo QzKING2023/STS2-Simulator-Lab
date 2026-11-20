@@ -269,6 +269,9 @@ var s1RegressionFailures = S1RegressionChecks.Run(
 Check("S1A-S1C profile contract regressions", s1RegressionFailures.Count == 0);
 var s2RegressionFailures = S2RegressionChecks.Run(profile);
 Check("S2A-S2C rule registry, classifier, and fixture regressions", s2RegressionFailures.Count == 0);
+var cv7RegressionFailures = CV7RegressionChecks.Run(
+    File.ReadAllText(Path.Combine("tests", "fixtures", "cv7-patch-data-profiles.json")));
+Check("CV-7 patch data profiles and regression fixtures", cv7RegressionFailures.Count == 0);
 var profileManifest = new RunManifestV1
 {
     RunId = "profile-fixture",
