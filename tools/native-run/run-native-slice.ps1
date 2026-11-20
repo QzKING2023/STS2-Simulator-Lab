@@ -383,6 +383,8 @@ if($RepairedCopyPath){$psi.Environment['SIMULATORLAB_NATIVE_REPAIRED_COPY_PATH']
 if($Collector){$psi.Environment['SIMULATORLAB_NATIVE_COLLECTOR']=$Collector}
 if($env:SIMULATORLAB_KAGUYA_STAGE8 -eq '1'){$psi.Environment['SIMULATORLAB_KAGUYA_OUTPUT']=$out}
 if($env:SIMULATORLAB_MINION_STAGE9 -eq '1'){$psi.Environment['SIMULATORLAB_MINION_OUTPUT']=$out}
+if($env:SIMULATORLAB_FOUNDATION_FIXTURE -eq '1'){$psi.Environment['SIMULATORLAB_FOUNDATION_FIXTURE']='1'}
+if($env:SIMULATORLAB_FOUNDATION_CONFIG){$psi.Environment['SIMULATORLAB_FOUNDATION_CONFIG']=$env:SIMULATORLAB_FOUNDATION_CONFIG}
 foreach($argument in $arguments){$psi.ArgumentList.Add([string]$argument)}
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $child=[Diagnostics.Process]::Start($psi)

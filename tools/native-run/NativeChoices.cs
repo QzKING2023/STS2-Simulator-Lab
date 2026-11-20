@@ -16,9 +16,8 @@ using SimulatorLab.Core;
 
 namespace OfflineSearchHarness;
 
-// CardSelectCmd no longer exposes the old process-wide UseSelector/Selector
-// members in v0.113.1. Keep the host-owned scope separate from game state and
-// let the existing Harmony choice probes continue to own selection behavior.
+// Keep the selector facade for native fixtures whose game API still exposes a
+// selector stack. Directly patched choice entry points use NativeChoices.
 internal static class NativeCardSelector
 {
     internal static ICardSelector? Selector { get; private set; }
@@ -172,9 +171,11 @@ internal sealed class NativeChoices : ICardSelector
         NativeHost.Register(AccessTools.Method(typeof(CardReward),"OnSelect"),nameof(CardRewardBefore),typeof(NativeChoices),nameof(CardRewardAfter));
         NativeHost.Register(AccessTools.Method(typeof(MegaCrit.Sts2.Core.Runs.RunManager).GetProperty("PlayerChoiceSynchronizer")!.PropertyType,"ReserveChoiceId"),nameof(ReserveBefore),typeof(NativeChoices),nameof(ReserveAfter));
         NativeHost.Register(AccessTools.Method(typeof(CardSelectCmd),"ReportSoftlock"),nameof(Softlock),typeof(NativeChoices));
+        NativeHost.Register(AccessTools.Method(typeof(CardSelectCmd),"FromChooseACardScreen"),nameof(ChooseACard),typeof(NativeChoices));
         var allowed=new HashSet<string>{"FromChooseACardScreen","FromSimpleGrid","FromCombatPile","FromHand","FromHandForDiscard","FromHandForUpgrade","FromDeckForUpgrade","FromDeckGeneric","FromDeckForRemoval","FromDeckForTransformation","FromDeckForEnchantment","FromChooseABundleScreen"};
         foreach(var m in typeof(CardSelectCmd).GetMethods(BindingFlags.Public|BindingFlags.Static).Where(m=>m.Name.StartsWith("From"))){
             if(!allowed.Contains(m.Name)){NativeHost.Register(m,nameof(Reject),typeof(NativeChoices));continue;}
+            if(m.Name=="FromChooseACardScreen")continue;
             // Wrappers have no separate decision; their leaf method owns the logical request.
             if(m.Name=="FromDeckForEnchantment"&&m.GetParameters()[0].ParameterType==typeof(Player))continue;
             if(m.Name is "FromHandForDiscard" or "FromDeckForRemoval"||m.Name=="FromCombatPile"&&m.GetParameters().Length==4)continue;
@@ -205,6 +206,26 @@ internal sealed class NativeChoices : ICardSelector
     static void Softlock(){NativeHost.Faults.Add(new InvalidOperationException("Native selection reported softlock"));NativeEvidence.Emit("selection-fault",new{source="CardSelectCmd.ReportSoftlock"});}
     static void ReserveAfter(uint __result){NativeRewardClosure.Reserved(__result);Reserved++;if(Current.Value is {} f)f.NativeId=__result;NativeEvidence.Emit("native-choice-reserved",new{nativeChoiceId=__result});}
     static void Reject()=>throw new NotSupportedException("Native choice method not supported");
+    static bool ChooseACard(MethodBase __originalMethod,object[] __args,ref Task<CardModel?> __result)
+    {
+        var frame=new Frame(__originalMethod,__args,Current.Value);
+        Current.Value=frame;
+        try
+        {
+            frame.Explicit=true;
+            var cards=((IReadOnlyList<CardModel>)__args[1]).ToArray();
+            var canSkip=(bool)__args[3];
+            var selected=Resolve(cards,canSkip?0:1,1,frame.Source);
+            var result=selected.FirstOrDefault();
+            NativeEvidence.Emit("choice-returned",new{id=frame.RequestId,objects=result==null?Array.Empty<object?>():[NativeIdentity.Ref(result)]});
+            __result=Task.FromResult<CardModel?>(result);
+            return false;
+        }
+        finally
+        {
+            Current.Value=frame.Parent;
+        }
+    }
     static void Before(MethodBase __originalMethod,object[] __args,out Frame __state)
     {
         __state=new Frame(__originalMethod,__args,Current.Value);Current.Value=__state;
