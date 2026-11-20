@@ -84,7 +84,7 @@ catalog 必须记录每个输入的 Mod 身份、版本、程序集摘要、资�
 
 ### 4. Preflight and staging
 
-preflight 读取原始输入的只读副本，决定规则计划、能力和停止原因。若需要修复，只生成新的受控副本并记录新摘要；原始快照、原始 DLL/PCK 和原始 manifest 永不覆盖。没有精确规则或精确变体时 fail-closed。
+preflight 读取原始输入的只读副本，决定规则计划、能力和停止原因。若需要修复，只生成新的受控副本并记录新摘要；原始快照、原始 DLL/PCK 和原始 manifest 永不覆盖。没有精确规则时停止，缺少精确 patch 目录时按 runtime-family 回退规则选择并保留原始变体身份。
 
 ### 5. Runner routing
 

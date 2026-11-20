@@ -63,6 +63,7 @@ public static class RitsuLibStage5Checks
         ProfileId = profile.ProfileId,
         ProfileDigest = profile.ProfileDigest,
         TargetGameVersion = profile.TargetGameVersion,
+        TargetVariantDirectory = "compat/0.113.1",
         GameCommit = profile.GameCommit,
         MainAssemblyHash = profile.MainAssemblyHash,
         SnapshotId = profile.SnapshotId,

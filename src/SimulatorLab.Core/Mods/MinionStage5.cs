@@ -7,18 +7,12 @@ namespace SimulatorLab.Core.Mods;
 /// <summary>
 /// S5C scalar contract for the MinionLib foundation.  A native collector may
 /// supply observations from a fresh process, but no Mod or Godot object crosses
-/// this boundary.  The contract is profile-bound to the active 0.113.1 input.
+/// this boundary. The contract is profile-bound to the supplied canonical input.
 /// </summary>
 public static class MinionStage5Constants
 {
     public const string Schema = "minion-stage5/v1";
     public const string ProbeSchema = "minion-stage5-runtime-probe/v1";
-    public const string TargetGameVersion = "0.113.1";
-    public const string GameCommit = "d09d48e5";
-    public const long MainAssemblyHash = 358281912;
-    public const string SnapshotId = "workshop-snapshot-20261116-135113";
-    public const string SnapshotContentSha256 = "9d92b9f0586bb08f20d37e8c7edb6246c13d0c592254067d5760dc564aedbec2";
-    public const string SnapshotManifestSha256 = "5ad41846cbaef7691a06fe16e8462aeb29d7ec0a591023f99971e9145d447e65";
     public const string ModId = "MinionLib";
     public const string WorkshopId = "3747595039";
     public const string Version = "0.7.0";
@@ -241,12 +235,12 @@ public static class MinionStage5Evaluator
         {
             ProfileId = profile?.ProfileId ?? primary?.ProfileId ?? "",
             ProfileDigest = profile?.ProfileDigest ?? primary?.ProfileDigest ?? "",
-            TargetGameVersion = profile?.TargetGameVersion ?? primary?.TargetGameVersion ?? MinionStage5Constants.TargetGameVersion,
-            GameCommit = profile?.GameCommit ?? MinionStage5Constants.GameCommit,
-            MainAssemblyHash = profile?.MainAssemblyHash ?? MinionStage5Constants.MainAssemblyHash,
-            SnapshotId = profile?.SnapshotId ?? primary?.SnapshotId ?? MinionStage5Constants.SnapshotId,
-            SnapshotContentSha256 = profile?.SnapshotContentSha256 ?? primary?.SnapshotContentSha256 ?? MinionStage5Constants.SnapshotContentSha256,
-            SnapshotManifestSha256 = profile?.SnapshotManifestSha256 ?? MinionStage5Constants.SnapshotManifestSha256,
+            TargetGameVersion = profile?.TargetGameVersion ?? primary?.TargetGameVersion ?? "",
+            GameCommit = profile?.GameCommit ?? "",
+            MainAssemblyHash = profile?.MainAssemblyHash ?? 0,
+            SnapshotId = profile?.SnapshotId ?? primary?.SnapshotId ?? "",
+            SnapshotContentSha256 = profile?.SnapshotContentSha256 ?? primary?.SnapshotContentSha256 ?? "",
+            SnapshotManifestSha256 = profile?.SnapshotManifestSha256 ?? "",
             Seed = seed,
             Status = MinionStage5Status.Partial,
             StableCode = primary?.FailureCode ?? "MINION-S5C-LIFECYCLE-INCOMPLETE",
@@ -267,7 +261,7 @@ public static class MinionStage5Evaluator
             RepeatDigest = repeat?.PrimaryDigest ?? primary?.RepeatDigest,
             ReplayDigest = replay?.PrimaryDigest ?? primary?.ReplayDigest,
             FailureDigest = failure?.PrimaryDigest,
-            Collector = profile?.Producers.Collector ?? MinionStage5Constants.Collector,
+            Collector = profile?.Producers.Collector ?? "",
         };
         return bound.WithComputedDigest();
     }

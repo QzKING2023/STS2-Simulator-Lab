@@ -12,7 +12,7 @@ SimulatorLab 已在 `0.111.0` 正式版下证明原版离线执行和模拟框�
 
 第一阶段做 `0.111.0 → 0.113.1` 单向桥接，目标运行时属于 `0.113.x` runtime family。`0.113.0` 和 `0.113.1` 可以共享运行时规则，但卡牌、数值和内容差异使用独立 data profile 验收。第一条纵切片使用当前快照的 `P3MakotoMod@1.0.5`；历史 `YukiMakoto` 只作为有明确 `lib/0.111.0` 变体的对照输入。
 
-适配器 v1 只覆盖声明式 API、元数据、加载路径、Harmony 目标和资源映射。未知 IL、native 扩展和玩法语义直接产生稳定的 `Unsupported`、`RuntimeFailure` 或 `Blocked`。只有 `Ready` 或 `Repaired` 可以进入运行；适配结果自身不满足 flow、content 或 stability gate。
+适配器 v1 的规则注册表覆盖声明式 API、元数据、加载路径、Harmony 目标和资源映射。当前 clean-room 执行器先实现无害 API drift fixture，其他规则类型在具备真实输入模型前保持稳定的 `Unsupported` 停止，不得伪造 `Repaired`。未知 IL、native 扩展和玩法语义直接产生稳定的 `Unsupported`、`RuntimeFailure` 或 `Blocked`。只有 `Ready` 或 `Repaired` 可以进入运行；适配结果自身不满足 flow、content 或 stability gate。
 
 ## User Stories
 
@@ -39,7 +39,7 @@ SimulatorLab 已在 `0.111.0` 正式版下证明原版离线执行和模拟框�
 - 以 canonical profile 作为最高边界。profile 绑定 target game build、runtime family、data profile、snapshot、依赖闭包、配置、seed、collector、adapter 版本和摘要；接受后不可变。
 - 在 catalog/resolution seam 记录 source identity。source version 只接受 manifest、兼容目标文件或程序集证据；最低版本、目录名称和失败后的猜测不能独立证明 source version。
 - 建立版本化规则注册表，键为 `source family → target family`。规则包含稳定 ID、前置条件、输入/输出 digest、风险级别和变更说明。
-- 在 preflight seam 生成规则计划并决定 `Ready`、`Repaired`、`Unsupported`、`RuntimeFailure` 或 `Blocked`。没有完整规则条件时 fail-closed。
+- 在 preflight seam 生成规则计划并决定 `Ready`、`Repaired`、`Unsupported`、`RuntimeFailure` 或 `Blocked`。没有完整规则条件时停止；缺少精确 patch 目录时，resolver 可选择最近的 runtime-family 变体，并保留原始目录标签和选择模式。
 - 修复副本和原始输入分离。原始 DLL/PCK/resource/manifest 不覆盖、不重打包、不写回；修复副本必须带 source digest、repaired digest、规则 ID 和 profile digest。
 - runner、worker、adapter 和 evidence collector 显式消费 profile，不再依赖散落的旧版本常量。历史 `0.111.0` overload 只用于复现旧证据。
 - 首条纵切片使用当前快照的 `P3MakotoMod@1.0.5`。`YukiMakoto` 只作历史对照，不合并 registration identity 或内容矩阵。
@@ -53,7 +53,7 @@ SimulatorLab 已在 `0.111.0` 正式版下证明原版离线执行和模拟框�
 
 - 纯契约检查验证 profile digest、source identity、规则表、修复副本、缓存 provenance、fail-closed 分类和 report round-trip；相同输入重复运行必须得到稳定摘要。
 - fixture 覆盖无害 API drift、缺规则、legacy IL、foundation binding、resource/native extension 和 major gameplay change；每类失败都要有稳定错误码和停止证据。
-- catalog、resolver、preflight 和 adapter 测试验证依赖闭包、精确变体选择、路径隔离、原始字节不变和输入摘要绑定。
+- catalog、resolver、preflight 和 adapter 测试验证依赖闭包、精确变体选择、runtime-family 回退、路径隔离、原始字节不变和输入摘要绑定。
 - 首条 P3Makoto 验收使用独立 fresh-process primary、repeat、replay 和 failure，并检查角色身份、首战、奖励、清理、状态/RNG/trace、终态和进程退出。
 - 可达内容必须关联真实流程；不可达内容只能通过真实注册、真实回调和真实清理的受控 probe 补齐。probe 不证明 visible-policy compatibility。
 - patch data profile 使用有代表性的卡牌、数值、奖励和内容差异做独立回归；runtime family 的加载通过不能代替数据正确性。
@@ -68,6 +68,8 @@ SimulatorLab 已在 `0.111.0` 正式版下证明原版离线执行和模拟框�
 - 把 preflight、加载成功、首战成功或预测死亡当作完整 flow/content/stability 通过。
 - 在第一阶段支持任意 source→target 版本矩阵；先完成 `0.111.0 → 0.113.1`，再扩展规则和 profile。
 - 性能调优、策略胜率、全局最优路线和全组合内容穷举。
+
+仓库中保留的历史性能报告和基准工具属于 archival evidence，不属于本适配器交付物，也不改变本阶段的范围边界。
 
 ## Further Notes
 

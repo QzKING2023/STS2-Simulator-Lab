@@ -13,14 +13,14 @@ public static class WatcherStage5RewardTeardownChecks
     {
         var evidence = new WatcherStage5Evidence
         {
-            ProfileId = WatcherStage6Constants.ProfileId,
-            ProfileDigest = WatcherStage6Constants.ProfileDigest,
+            ProfileId = "watcher-stage5-check",
+            ProfileDigest = new string('a', 64),
             TargetGameVersion = "0.113.1",
             GameCommit = "d09d48e5",
             MainAssemblyHash = 358281912,
-            SnapshotId = WatcherStage6Constants.SnapshotId,
-            SnapshotContentSha256 = WatcherStage6Constants.SnapshotContentSha256,
-            SnapshotManifestSha256 = WatcherStage6Constants.SnapshotManifestSha256,
+            SnapshotId = "watcher-stage5-snapshot",
+            SnapshotContentSha256 = new string('b', 64),
+            SnapshotManifestSha256 = new string('c', 64),
             ModVersion = WatcherStage6Constants.ModVersion,
             Terminal = "RunVictory",
             ContentUnitCount = 1,

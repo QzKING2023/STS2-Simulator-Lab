@@ -10,10 +10,6 @@ namespace SimulatorLab.Core.Mods;
 /// </summary>
 public static class AssemblyProfileTargetV1
 {
-    public const string GameVersion = "0.113.1";
-    public const string GameCommit = "d09d48e5";
-    public const long MainAssemblyHash = 358281912;
-
     public static List<string> Validate(CanonicalInputProfileV1 profile)
     {
         ArgumentNullException.ThrowIfNull(profile);

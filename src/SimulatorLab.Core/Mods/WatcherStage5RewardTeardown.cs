@@ -41,10 +41,6 @@ public sealed record WatcherStage5TeardownObservation(
 public sealed record WatcherStage5Evidence
 {
     public const string SchemaName = "watcher-stage5-reward-teardown/v1";
-    public const string CanonicalTargetGameVersion = "0.113.1";
-    public const string CanonicalGameCommit = "d09d48e5";
-    public const long CanonicalMainAssemblyHash = 358281912;
-
     public string Schema { get; init; } = SchemaName;
     public string ProfileId { get; init; } = "";
     public string ProfileDigest { get; init; } = "";

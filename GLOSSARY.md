@@ -172,7 +172,7 @@ A Mod selected for M2-7 from a newly captured snapshot using a recorded selectio
 The named evidence producer bound into canonical input. Static evidence uses `SimulatorLab.ModWorker` with `mod-worker-discovery/v1` and `mod-worker-run/v1`; native evidence uses the isolated NativeRun/GameProbe collector and its declared probe schema. A collector change affects prior evidence.
 
 **Exact compatibility variant**:
-The version-specific directory selected for the target game, such as RitsuLib `compat/0.111.0` or YukiMakoto `lib/0.111.0`. The runner must fail closed when the exact directory is absent; it may not silently fall back to another game version.
+The version-specific directory selected for the target game, such as RitsuLib `compat/0.111.0` or YukiMakoto `lib/0.111.0`. When the exact directory is absent, the resolver may select a nearest compatible family variant and must retain the original directory label and selection mode. Runtime evidence may authorize a family variant explicitly.
 
 **Runtime compatibility evidence**:
 A profile-bound observation from the actual game process that records a Mod load, the selected package bytes, the target runtime family, and the observed run boundary. It can authorize an existing family variant whose directory label does not equal the target patch. It never renames the directory, changes its bytes, or satisfies the content gate by itself.

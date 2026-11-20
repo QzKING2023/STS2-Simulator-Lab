@@ -301,6 +301,13 @@ Check("profile validates without forcing digest recomputation", (profile with { 
 Check("profile source mutation changes digest", (profile with { TargetGameVersion = "0.113.0" }).ComputeDigest() != profile.ProfileDigest);
 Check("profile allows custom seed", CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "CUSTOM-SEED", "SimulatorLab.NativeRun", profile.Configuration, "native-run/v1", "native-run-collector/v1").Seed == "CUSTOM-SEED");
 Check("profile allows custom configuration", CanonicalRunInputV1.FromProfile(profile, "CVC", "0.10.0", "LAB_PROFILE_01", "SimulatorLab.NativeRun", "custom-configuration", "native-run/v1", "native-run-collector/v1").Configuration == "custom-configuration");
+var unboundMinionEvidence = MinionStage5Evaluator.BindProbes(null, null, null, null, "UNBOUND", "evidence/minion.json", "input/minion.json");
+Check("unbound Minion evidence does not invent a game identity", string.IsNullOrWhiteSpace(unboundMinionEvidence.TargetGameVersion) && string.IsNullOrWhiteSpace(unboundMinionEvidence.GameCommit) && unboundMinionEvidence.MainAssemblyHash == 0 && string.IsNullOrWhiteSpace(unboundMinionEvidence.SnapshotId));
+var missingRitsuTarget = new RitsuLibFoundationEvidence { ModVersion = "0.1.0", EvidencePath = "evidence/ritsu.json", Variants = [new("0.111.0", "compat/0.111.0", "a", "b", false, "evidence/variant")], Status = RitsuLibFoundationStatus.Unsupported, StableErrorCode = "STOP", ReproductionInput = "input", FollowUpScope = "follow-up" };
+Check("Ritsu evidence requires an explicit target variant", missingRitsuTarget.Validate().Any(x => x.Contains("target variant directory", StringComparison.OrdinalIgnoreCase)));
+var allowedWorkerRoot = Path.Combine(Path.GetTempPath(), "simulatorlab-worker-check", Guid.NewGuid().ToString("N"));
+Check("worker output boundary accepts a child of the allowed root", ModWorkerOutputBoundary.Validate(allowedWorkerRoot, Path.Combine(allowedWorkerRoot, "run-1")).Count == 0);
+Check("worker output boundary rejects a path outside the allowed root", ModWorkerOutputBoundary.Validate(allowedWorkerRoot, Path.Combine(Path.GetTempPath(), "other-output")).Any(x => x.Contains("allowed root", StringComparison.OrdinalIgnoreCase)));
 var realProfilePath = Path.Combine("docs", "reports", "phase0-canonical-input-profile.json");
 var realProfile = CanonicalInputProfileV1.FromJson(File.ReadAllText(realProfilePath));
 var realProfileRun = CanonicalRunInputV1.FromProfile(realProfile, "CVC", "0.10.0", realProfile.Seeds[0], "SimulatorLab.NativeRun", realProfile.Configuration, realProfile.Producers.Adapter, realProfile.Producers.Collector);
@@ -365,7 +372,7 @@ GodotApiDependencyPredictionChecks.Run(Check, activeProfile, currentSnapshotRoot
 var p3Preflight = JsonSerializer.Deserialize<ModCompatibilityPreflightV1>(File.ReadAllText(Path.Combine(".build", "evidence", "phase6a", "p3-preflight-s1.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } })!;
 var promotedP3Preflight = p3Preflight.PromoteRuntimeEvidence(runtimeEvidence, activeProfile);
 Check("runtime evidence promotes only the explicit P3 directory/source stops", promotedP3Preflight is not null && promotedP3Preflight.Outcome == ModCompatibilityOutcomeV1.Ready && ModCompatibilityClassifierV1.CanContinue(promotedP3Preflight, activeProfile));
-Check("assembly profile target pins canonical 0.113.1 build", AssemblyProfileTargetV1.Validate(activeProfile).Count == 0);
+Check("assembly profile target accepts profile-driven build identity", AssemblyProfileTargetV1.Validate(activeProfile).Count == 0);
 var assemblyRules = ModCompatibilityRuleSetV1.FromJson(File.ReadAllText(Path.Combine("tests", "fixtures", "stage3-assembly-rules.json"))).WithComputedDigest();
 Check("assembly rule set validates source/target pair deterministically", assemblyRules.Validate(activeProfile).Count == 0 && assemblyRules.Rules.Count == 2 && assemblyRules.RuleSetDigest == assemblyRules.Normalize().WithComputedDigest().RuleSetDigest);
 var rejectsRulePair = false;

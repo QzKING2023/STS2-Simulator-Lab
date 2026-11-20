@@ -180,10 +180,13 @@ catch (Exception ex)
 
 static void EnsureFreshOutput(string output)
 {
-    var normalized = output.Replace('\\', '/');
-    if (normalized.Contains("/workshop-snapshot-", StringComparison.OrdinalIgnoreCase) ||
-        normalized.Contains("/steamapps/workshop/", StringComparison.OrdinalIgnoreCase))
-        throw new WorkerFailure(ModWorkerErrorCode.PathEscape, output, "worker output cannot be inside a snapshot or Workshop directory");
+    var repoRoot = Directory.GetCurrentDirectory();
+    if (!Directory.Exists(Path.Combine(repoRoot, ".build")))
+        repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../"));
+    var allowedRoot = Path.Combine(repoRoot, ".build");
+    var errors = ModWorkerOutputBoundary.Validate(allowedRoot, output);
+    if (errors.Count > 0)
+        throw new WorkerFailure(ModWorkerErrorCode.PathEscape, output, string.Join("; ", errors));
 }
 
 static CanonicalInputProfileV1? LoadCanonicalProfile(ModWorkerInput input, List<ModWorkerError> errors)

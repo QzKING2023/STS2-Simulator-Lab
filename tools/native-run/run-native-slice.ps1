@@ -294,6 +294,10 @@ function Invoke-WatcherGodotSlice {
     $psi.Environment['SIMULATORLAB_WATCHER_GAME_OUTPUT'] = $gameOutput
     $psi.Environment['SIMULATORLAB_WATCHER_BUILD_ID'] = $BuildId
     $psi.Environment['SIMULATORLAB_WATCHER_CONTENT_KEY'] = $ContentKey
+    if ($canonicalProfile) {
+        $psi.Environment['SIMULATORLAB_WATCHER_TARGET_GAME_VERSION'] = [string]$canonicalProfile.targetGameVersion
+        $psi.Environment['SIMULATORLAB_WATCHER_SNAPSHOT_ID'] = [string]$canonicalProfile.snapshotId
+    }
     $startedUtc = [DateTime]::UtcNow
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $child = [Diagnostics.Process]::Start($psi)

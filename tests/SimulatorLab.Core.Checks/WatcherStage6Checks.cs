@@ -6,10 +6,9 @@ public static class WatcherStage6Checks
 {
     public static void Run(Action<string, bool> check)
     {
-        check("Watcher stage 6 binds the canonical 0.113.1 game",
-            WatcherStage6Constants.TargetGameVersion == "0.113.1" &&
-            WatcherStage6Constants.GameCommit == "d09d48e5" &&
-            WatcherStage6Constants.MainAssemblyHash == 358281912);
+        check("Watcher stage 6 uses profile-driven identity metadata",
+            WatcherStage6Constants.Schema == "watcher-stage6/v1" &&
+            WatcherStage6Constants.ModId == "Watcher");
 
         var script = WatcherStage6Adapter.BuildActionScript(" WATCHER-01131 ",
             [new("select-character", "Watcher"), new("start-run"), new("play-card", "STRIKE"), new("end-turn")]);

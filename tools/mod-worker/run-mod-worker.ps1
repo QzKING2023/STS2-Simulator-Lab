@@ -33,6 +33,7 @@ if (!(Test-Path -LiteralPath $workerDll -PathType Leaf)) {
 
 $psi = [Diagnostics.ProcessStartInfo]::new('dotnet')
 $psi.UseShellExecute = $false
+$psi.WorkingDirectory = $lab
 $psi.CreateNoWindow = $true
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true

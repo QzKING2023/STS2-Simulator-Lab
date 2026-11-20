@@ -12,17 +12,13 @@ namespace SimulatorLab.Core.Mods;
 public static class WatcherStage6Constants
 {
     public const string Schema = "watcher-stage6/v1";
-    // Stage 6 is bound to the active canonical profile.  The previous
-    // 0.111.0 values remain in historical run artifacts and are deliberately
-    // not accepted by this adapter.
-    public const string TargetGameVersion = "0.113.1";
-    public const string GameCommit = "d09d48e5";
-    public const long MainAssemblyHash = 358281912;
-    public const string ProfileId = "sts2-0.113.1-workshop-snapshot-20261116-135113";
-    public const string ProfileDigest = "bb2bbf9dfea0171911d1411a4dc6de1f2db269d09b3347ff3bbdcd1ec764955a";
-    public const string SnapshotId = "workshop-snapshot-20261116-135113";
-    public const string SnapshotContentSha256 = "9d92b9f0586bb08f20d37e8c7edb6246c13d0c592254067d5760dc564aedbec2";
-    public const string SnapshotManifestSha256 = "5ad41846cbaef7691a06fe16e8462aeb29d7ec0a591023f99971e9145d447e65";
+    public static string TargetGameVersion => Required("SIMULATORLAB_WATCHER_TARGET_GAME_VERSION");
+    public static string SnapshotId => Required("SIMULATORLAB_WATCHER_SNAPSHOT_ID");
+
+    private static string Required(string name) =>
+        Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"{name} is required for native Watcher execution.");
     public const string WorkshopId = "3747492505";
     public const string ModId = "Watcher";
     public const string ModVersion = "1.5.14";
@@ -151,10 +147,10 @@ public sealed record WatcherStage6Report(
     // These lineage fields make the report self-describing and prevent a
     // historical report from being mistaken for evidence under the active
     // game build.
-    public string ProfileId { get; init; } = WatcherStage6Constants.ProfileId;
-    public string ProfileDigest { get; init; } = WatcherStage6Constants.ProfileDigest;
-    public string GameCommit { get; init; } = WatcherStage6Constants.GameCommit;
-    public long MainAssemblyHash { get; init; } = WatcherStage6Constants.MainAssemblyHash;
+    public string ProfileId { get; init; } = "";
+    public string ProfileDigest { get; init; } = "";
+    public string GameCommit { get; init; } = "";
+    public long MainAssemblyHash { get; init; }
 
     public string DeterminismDigest => StableDigest(new
     {
@@ -244,10 +240,13 @@ public static class WatcherStage6Adapter
     {
         var profile = !string.IsNullOrWhiteSpace(request.CanonicalProfilePath) && File.Exists(request.CanonicalProfilePath)
             ? CanonicalInputProfileV1.FromJson(File.ReadAllText(request.CanonicalProfilePath)) : null;
+        var targetGameVersion = profile?.TargetGameVersion ?? "";
         var catalog = profile is null
-            ? ModCatalogParser.Parse(request.SnapshotDirectory, request.SnapshotManifestPath, WatcherStage6Constants.TargetGameVersion)
+            ? ModCatalogParser.Parse(request.SnapshotDirectory, request.SnapshotManifestPath, targetGameVersion)
             : ModCatalogParser.Parse(request.SnapshotDirectory, request.SnapshotManifestPath, profile);
-        var resolution = DependencyResolver.Resolve(catalog, [WatcherStage6Constants.ModId]);
+        var resolution = profile is null
+            ? DependencyResolver.Resolve(catalog, [WatcherStage6Constants.ModId], targetGameVersion)
+            : DependencyResolver.Resolve(catalog, [WatcherStage6Constants.ModId], profile);
         var errors = new List<AdapterErrorRecord>();
         var phases = new List<WatcherPhaseRecord>();
         var capabilities = new List<WatcherCapabilityRecord>();
@@ -271,7 +270,7 @@ public static class WatcherStage6Adapter
         phases.Add(new("static-dependency-closure",
             errors.Count == 0 ? WatcherPhaseStatus.Passed : WatcherPhaseStatus.RuntimeFailure,
             "stage6/static-dependency-closure",
-            errors.Count == 0 ? "Watcher -> BaseLib closure bound to canonical 0.113.1 profile" : "fixed input validation failed"));
+            errors.Count == 0 ? "Watcher -> BaseLib closure bound to the canonical profile" : "fixed input validation failed"));
 
         var conversion = default(ConversionResult);
         string? primaryDigest = probe?.PrimaryDigest;
@@ -281,7 +280,7 @@ public static class WatcherStage6Adapter
         if (errors.Count == 0 && probe is null)
         {
                 AddUnsupported(errors, WatcherStage6Constants.ModId, "/runtime/native-build",
-                "No approved 0.113.1 native build and isolated runtime probe were supplied; no Watcher battle was executed.",
+                "No approved native build and isolated runtime probe were supplied; no Watcher battle was executed.",
                 "stage6/native-runtime-required");
             AddUnrunPhases(phases, "No runtime probe was available");
         }
@@ -319,7 +318,7 @@ public static class WatcherStage6Adapter
 
             if (errors.Count == 0)
             {
-                var document = ToAdapterDocument(request, probe);
+                var document = ToAdapterDocument(request, probe, profile, catalog);
                 conversion = ModAdapterConverter.Convert(document, new ModDefinitionRegistry());
                 errors.AddRange(conversion.Errors);
                 AddPhasesFromEvents(phases, probe.Events);
@@ -341,8 +340,8 @@ public static class WatcherStage6Adapter
         var stopMessage = errors.FirstOrDefault()?.Message ?? "Watcher stage 6 completed";
         var report = new WatcherStage6Report(
             WatcherStage6Constants.Schema, status, stopCode, stopMessage,
-            WatcherStage6Constants.TargetGameVersion, WatcherStage6Constants.SnapshotId,
-            WatcherStage6Constants.SnapshotContentSha256, WatcherStage6Constants.WorkshopId,
+            profile?.TargetGameVersion ?? catalog.TargetGameVersion, catalog.SnapshotId,
+            catalog.SnapshotContentSha256, WatcherStage6Constants.WorkshopId,
             WatcherStage6Constants.ModId, WatcherStage6Constants.ModVersion, script.Seed, script,
             phases.OrderBy(x => x.Name, StringComparer.Ordinal).ToArray(), capabilities,
             errors.OrderBy(x => x.Code).ThenBy(x => x.ObjectId, StringComparer.Ordinal).ThenBy(x => x.Path, StringComparer.Ordinal).ToArray(),
@@ -453,13 +452,13 @@ public static class WatcherStage6Adapter
                 "the action script contains no bounded first-battle action", "stage6/first-battle");
     }
 
-    private static ModAdapterDocument ToAdapterDocument(WatcherStage6Request request, WatcherRuntimeProbeDocument probe)
+    private static ModAdapterDocument ToAdapterDocument(WatcherStage6Request request, WatcherRuntimeProbeDocument probe, CanonicalInputProfileV1? profile, ModCatalog catalog)
     {
         var files = new[] { "Watcher.json", "Watcher.dll", "Watcher.pck", "BaseLib.json", "BaseLib.dll", "BaseLib.pck" }
             .Select(x => new AdapterFileInput(x, true)).ToArray();
         return new(
             WatcherStage6Constants.ModId, WatcherStage6Constants.ModId, WatcherStage6Constants.ModVersion,
-            WatcherStage6Constants.TargetGameVersion, "3747492505/Watcher.json", files,
+            profile?.TargetGameVersion ?? catalog.TargetGameVersion, $"{WatcherStage6Constants.WorkshopId}/Watcher.json", files,
             [new AdapterDependencyInput(WatcherStage6Constants.BaseLibId, WatcherStage6Constants.BaseLibVersion)],
             [WatcherStage6Constants.BaseLibId],
             (probe.Identities ?? []).Where(x => x.Supported).Select(ToAdapterObject).ToArray(),
@@ -498,7 +497,8 @@ public static class WatcherStage6Adapter
             return false;
         return string.Equals(primary.PrimaryDigest, replay.PrimaryDigest, StringComparison.Ordinal) &&
             string.Equals(primary.Seed, request.Seed, StringComparison.Ordinal) &&
-            string.Equals(primary.SnapshotId, WatcherStage6Constants.SnapshotId, StringComparison.Ordinal);
+            TryReadExpectedProfile(request) is { } expected &&
+            string.Equals(primary.SnapshotId, expected.SnapshotId, StringComparison.Ordinal);
     }
 
     private static void AddUnsupported(List<AdapterErrorRecord> errors, string objectId, string path,
@@ -528,19 +528,34 @@ public static class WatcherStage6Adapter
             var target = root.TryGetProperty("targetGameVersion", out var t) ? t.GetString() : null;
             var snapshotId = root.TryGetProperty("snapshotId", out var si) ? si.GetString() : null;
             var snapshotHash = root.TryGetProperty("snapshotContentSha256", out var sh) ? sh.GetString() : null;
+            var expected = TryReadExpectedProfile(request);
+            if (expected is null)
+            {
+                errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidFormat, WatcherStage6Constants.ModId,
+                    "/canonicalProfilePath", "Watcher stage 6 requires a canonical input profile", "stage6/profile-required"));
+                return;
+            }
             if (!string.Equals(status, "succeeded", StringComparison.Ordinal) ||
                 !string.Equals(modId, WatcherStage6Constants.ModId, StringComparison.Ordinal) ||
-                !string.Equals(target, WatcherStage6Constants.TargetGameVersion, StringComparison.Ordinal) ||
-                !string.Equals(snapshotId, WatcherStage6Constants.SnapshotId, StringComparison.Ordinal) ||
-                !string.Equals(snapshotHash, WatcherStage6Constants.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(target, expected.TargetGameVersion, StringComparison.Ordinal) ||
+                !string.Equals(snapshotId, expected.SnapshotId, StringComparison.Ordinal) ||
+                !string.Equals(snapshotHash, expected.SnapshotContentSha256, StringComparison.OrdinalIgnoreCase))
                 errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.RuntimeFailure, WatcherStage6Constants.ModId,
-                    request.WorkerRunManifestPath, "stage 5 worker evidence is not a succeeded Watcher 0.113.1 run for the fixed snapshot", "stage6/worker-reference"));
+                    request.WorkerRunManifestPath, "stage 5 worker evidence is not a succeeded Watcher run for the canonical profile", "stage6/worker-reference"));
         }
         catch (JsonException ex)
         {
             errors.Add(AdapterErrorRecord.Create(AdapterErrorCode.InvalidFormat, WatcherStage6Constants.ModId,
                 request.WorkerRunManifestPath, ex.Message, "stage6/worker-reference"));
         }
+    }
+
+    private static CanonicalInputProfileV1? TryReadExpectedProfile(WatcherStage6Request request)
+    {
+        if (string.IsNullOrWhiteSpace(request.CanonicalProfilePath) || !File.Exists(request.CanonicalProfilePath))
+            return null;
+        try { return CanonicalInputProfileV1.FromJson(File.ReadAllText(request.CanonicalProfilePath)); }
+        catch (JsonException) { return null; }
     }
 
     private static AdapterErrorCode MapError(ModCatalogErrorCode code) => code switch

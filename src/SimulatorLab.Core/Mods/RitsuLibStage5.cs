@@ -61,9 +61,7 @@ public sealed record RitsuLibCleanupEvidence(
 public sealed record RitsuLibFoundationEvidence
 {
     public const string SchemaName = "ritsulib-stage5-foundation/v1";
-    public const string CanonicalTargetGameVersion = "0.113.1";
     public const string RitsuLibId = "STS2-RitsuLib";
-    public const string HistoricalTargetGameVersion = "0.111.0";
     public const string RequiredUnsupportedCode = "SNAPSHOT-VARIANT-UNSUPPORTED";
 
     public string Schema { get; init; } = SchemaName;
@@ -77,7 +75,7 @@ public sealed record RitsuLibFoundationEvidence
     public string SnapshotManifestSha256 { get; init; } = "";
     public string ModId { get; init; } = RitsuLibId;
     public string ModVersion { get; init; } = "";
-    public string TargetVariantDirectory { get; init; } = "compat/0.113.1";
+    public string TargetVariantDirectory { get; init; } = "";
     public IReadOnlyList<RitsuLibVariantEvidence> Variants { get; init; } = [];
     public IReadOnlyList<RitsuLibHookEvidence> Hooks { get; init; } = [];
     public IReadOnlyList<RitsuLibRegistrationEvidence> Registrations { get; init; } = [];
@@ -203,7 +201,7 @@ public static class RitsuLibFoundationEvaluator
         var gaps = new List<string>();
         var exact = evidence.Variants.SingleOrDefault(x => x.TargetGameVersion == evidence.TargetGameVersion);
         if (exact is null)
-            gaps.Add("exact compat/0.113.1 variant is absent");
+            gaps.Add($"exact compat/{evidence.TargetGameVersion} variant is absent");
         if (evidence.Hooks.Any(x => !x.Registered || !x.Invoked)) gaps.Add("one or more required hooks were not registered and invoked");
         if (evidence.Registrations.Any(x => !x.Registered || !x.Resolved)) gaps.Add("one or more required registrations were not resolved");
         if (evidence.Persistence.Any(x => !x.SaveObserved || !x.LoadObserved || !x.RoundTripEqual || !x.ProfileIsolated)) gaps.Add("one or more persistence round trips are incomplete");
@@ -211,7 +209,7 @@ public static class RitsuLibFoundationEvaluator
             gaps.Add("cleanup boundary is incomplete");
 
         if (exact is null)
-            return new(RitsuLibFoundationStatus.Unsupported, global::SimulatorLab.Core.Mods.RitsuLibFoundationEvidence.RequiredUnsupportedCode, "Current profile has no exact RitsuLib compat/0.113.1 variant.", gaps);
+            return new(RitsuLibFoundationStatus.Unsupported, global::SimulatorLab.Core.Mods.RitsuLibFoundationEvidence.RequiredUnsupportedCode, $"Current profile has no exact RitsuLib {evidence.TargetGameVersion} variant.", gaps);
         if (gaps.Count == 0)
             return new(RitsuLibFoundationStatus.Pass, null, null, gaps);
         return new(RitsuLibFoundationStatus.Partial, "RITSULIB-CAPABILITY-INCOMPLETE", string.Join("; ", gaps), gaps);
