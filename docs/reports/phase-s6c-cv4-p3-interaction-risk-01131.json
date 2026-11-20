@@ -1,15 +1,59 @@
 {
-  "schema": "cv4-s6c-interaction-risk/v1",
+  "schema": "cv4-s6c-interaction-risk/v3",
   "stage": "S6C",
   "modId": "P3MakotoMod",
+  "seed": "CV4_P3_S6C_01",
   "risks": [
-    { "contract": "RitsuLib registration and initializer ordering", "normal": "RUNTIME_FAILURE", "boundary": "initializer enters Godot.FileAccess static constructor and crashes", "status": "RUNTIME_FAILURE" },
-    { "contract": "role identity and initial state", "normal": "UNSUPPORTED", "boundary": "role selection never reached", "status": "UNSUPPORTED" },
-    { "contract": "card/power/relic registration", "normal": "UNSUPPORTED", "boundary": "ModelDb completion never observed", "status": "UNSUPPORTED" },
-    { "contract": "first combat action and targeting", "normal": "UNSUPPORTED", "boundary": "combat room never entered", "status": "UNSUPPORTED" },
-    { "contract": "reward generation and selection", "normal": "UNSUPPORTED", "boundary": "battle victory never observed", "status": "UNSUPPORTED" },
-    { "contract": "cross-room persistence", "normal": "UNSUPPORTED", "boundary": "leave-combat never reached", "status": "UNSUPPORTED" },
-    { "contract": "cleanup and collectible load context", "normal": "RUNTIME_FAILURE", "boundary": "native process terminated before cleanup", "status": "RUNTIME_FAILURE" },
-    { "contract": "visible-policy information boundary", "normal": "UNSUPPORTED", "boundary": "no execution probe completed", "status": "UNSUPPORTED" }
-  ]
+    {
+      "contract": "foundation dependency closure and initializer ordering",
+      "normal": "PASS",
+      "boundary": "all required assemblies loaded",
+      "status": "PASS"
+    },
+    {
+      "contract": "role identity and initial state",
+      "normal": "PASS",
+      "boundary": "identity observed",
+      "status": "PASS"
+    },
+    {
+      "contract": "card/power/relic registration",
+      "normal": "PARTIAL",
+      "boundary": "combat subset only",
+      "status": "PARTIAL"
+    },
+    {
+      "contract": "first combat action and targeting",
+      "normal": "PASS",
+      "boundary": "first battle reached EndTurn:10",
+      "status": "PASS"
+    },
+    {
+      "contract": "reward generation and selection",
+      "normal": "UNSUPPORTED",
+      "boundary": "death before reward",
+      "status": "UNSUPPORTED"
+    },
+    {
+      "contract": "cross-room persistence",
+      "normal": "UNSUPPORTED",
+      "boundary": "leave-combat not reached",
+      "status": "UNSUPPORTED"
+    },
+    {
+      "contract": "cleanup and collectible load context",
+      "normal": "PARTIAL",
+      "boundary": "observer detachment and collectible ALC teardown remain false",
+      "status": "PARTIAL"
+    },
+    {
+      "contract": "visible-policy information boundary",
+      "normal": "UNSUPPORTED",
+      "boundary": "execution uses fixture policy",
+      "status": "UNSUPPORTED"
+    }
+  ],
+  "schemaNote": "Active v3 report extends retained historical v1 evidence with source-bound canonical build, four-path matrix, cleanup status, and reviewer outcome.",
+  "runtimeFamilyId": "sts2-0.113.x",
+  "fixtureScope": "foundation-fixture; native execution lifecycle slice"
 }

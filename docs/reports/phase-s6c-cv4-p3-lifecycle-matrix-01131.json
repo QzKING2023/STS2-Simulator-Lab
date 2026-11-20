@@ -1,19 +1,55 @@
 {
-  "schema": "cv4-s6c-lifecycle-matrix/v1",
+  "schema": "cv4-s6c-lifecycle-matrix/v3",
   "stage": "S6C",
   "modId": "P3MakotoMod",
   "canonicalProfileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
   "canonicalProfileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
   "seed": "CV4_P3_S6C_01",
+  "buildManifest": ".build/native-build/s6c-cv4-p3-head-9203dc9/build-manifest.json",
   "checkpoints": [
-    { "checkpoint": "registration", "status": "RUNTIME_FAILURE", "evidence": "RitsuLib initializer crash before ModelDb completion" },
-    { "checkpoint": "role-selection", "status": "UNSUPPORTED", "evidence": "no character identity emitted" },
-    { "checkpoint": "initialization", "status": "RUNTIME_FAILURE", "evidence": "Godot.FileAccess static constructor access violation" },
-    { "checkpoint": "first-battle-entry", "status": "UNSUPPORTED", "evidence": "combat room unreachable" },
-    { "checkpoint": "first-battle-effect", "status": "UNSUPPORTED", "evidence": "native action unreachable" },
-    { "checkpoint": "reward-boundary", "status": "UNSUPPORTED", "evidence": "battle victory unreachable" },
-    { "checkpoint": "leave-combat", "status": "UNSUPPORTED", "evidence": "combat lifecycle unreachable" },
-    { "checkpoint": "teardown", "status": "RUNTIME_FAILURE", "evidence": "process crashed before teardown" }
+    {
+      "checkpoint": "registration",
+      "status": "PASS",
+      "evidence": "foundation-fixture loaded BaseLib, STS2-RitsuLib and P3MakotoMod"
+    },
+    {
+      "checkpoint": "role-selection",
+      "status": "PASS",
+      "evidence": "role and initial state emitted in primary/repeat/replay"
+    },
+    {
+      "checkpoint": "initialization",
+      "status": "PASS",
+      "evidence": "foundation lifecycle completed without Godot.FileAccess crash"
+    },
+    {
+      "checkpoint": "first-battle-entry",
+      "status": "PASS",
+      "evidence": "combat boundary emitted"
+    },
+    {
+      "checkpoint": "first-battle-effect",
+      "status": "PASS",
+      "evidence": "10 dispatched and 10 confirmed actions and native effects observed through EndTurn:10"
+    },
+    {
+      "checkpoint": "reward-boundary",
+      "status": "UNSUPPORTED",
+      "evidence": "run ended in Death before reward"
+    },
+    {
+      "checkpoint": "leave-combat",
+      "status": "UNSUPPORTED",
+      "evidence": "run ended in Death before leave-combat"
+    },
+    {
+      "checkpoint": "teardown",
+      "status": "PARTIAL",
+      "evidence": "cleanup emitted; registry/task/host references cleared, observer detachment and collectible ALC teardown remain false"
+    }
   ],
-  "evidencePolicy": "Execution probes may use internal state, but no probe reached a lifecycle callback in this cohort. Visible-policy compatibility is therefore separate and unsupported."
+  "evidencePolicy": "Primary, Repeat and Replay completed on the same canonical input. Failure intentionally stopped at boot and emitted RuntimeFailure without terminal.",
+  "schemaNote": "Active v3 report extends retained historical v1 evidence with source-bound canonical build, four-path matrix, cleanup status, and reviewer outcome.",
+  "runtimeFamilyId": "sts2-0.113.x",
+  "fixtureScope": "foundation-fixture; native execution lifecycle slice"
 }
