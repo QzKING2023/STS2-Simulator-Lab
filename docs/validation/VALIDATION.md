@@ -12,6 +12,24 @@ Use .NET 9 and PowerShell 7. Protocol-only checks need no game inputs:
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj
 ~~~
 
+For a built native reviewer, run the focused runtime inventory regression before
+starting a new slice:
+
+~~~powershell
+pwsh -NoProfile -File tools/native-run/test-runtime-rng-inventory.ps1 `
+  -DllPath .build/native-build/<batch>/bin/Release/net9.0/SimulatorLab.NativeRun.dll
+~~~
+
+After a retained report is produced, compare its direct reviewer result with
+the selected primary run and reviewer build:
+
+~~~powershell
+pwsh -NoProfile -File tools/validation/TestNativeReviewConsistency.ps1 `
+  -ReportPath docs/reports/<report>.json `
+  -RunDirectory .build/runs/<primary-run> `
+  -ReviewerDll .build/native-build/<batch>/bin/Release/net9.0/SimulatorLab.NativeRun.dll
+~~~
+
 ## 默认验收范围（2026-11-03）
 
 每轮先明确改动范围、受影响依赖和通过/失败/未完成标准，再按[原生流程证据的信任边界与分层验收](../architecture/NATIVE_RUN_EVIDENCE_TRUST_BOUNDARY.md)选择检查器重验、受影响生成链重跑或扩大/全量回归。报告必须区分历史原始证据重验与本构建新进程执行；记录版本、输入、采集口径、结果、未覆盖风险及范围选择理由。当前切片通过不关闭最终同构建全量、完整自然 run 和里程碑评估门。

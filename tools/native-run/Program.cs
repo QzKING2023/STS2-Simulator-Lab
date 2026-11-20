@@ -337,6 +337,14 @@ internal static partial class Program
         if(args.Length==2&&args[0]=="--review-solver-coordinator-prefix")return NativeEvidence.Review(args[1],solverCoordinatorPrefix:true);
         if(args.Length==3&&args[0]=="--check-coordinator-policy"){try{var q=JsonDocument.Parse(File.ReadAllText(args[1])).RootElement;var c=JsonDocument.Parse(File.ReadAllText(args[2])).RootElement;NativeSolverCoordinator.BindSettings(q,c);NativeSolverCoordinator.Budget(q,c.TryGetProperty("SearchParallelism",out var dp)?dp.GetInt32():1,NativeSolverCoordinator.Limit(c));var rejection=NativeSolverCoordinator.Rejection(q,NativeSolverCoordinator.Guarded(c));if(rejection!=null)throw new NativeDataException(rejection);return 0;}catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name+": "+ex.Message);return 1;}}
         if(args.Length==3&&args[0]=="--check-solver-coordinator"){try{var q=JsonDocument.Parse(File.ReadAllText(args[1])).RootElement;NativeSolverCoordinator.Budget(q,int.TryParse(args[2],out int declaredDop)?declaredDop:1);var rejection=NativeSolverCoordinator.Rejection(q);if(rejection!=null)throw new NativeDataException(rejection);return 0;}catch(Exception ex){Console.Error.WriteLine(ex.Message);return 1;}}
+        if(args.Length==3&&args[0]=="--check-runtime-rng-inventory"){
+            try{
+                using var document=JsonDocument.Parse(File.ReadAllText(args[1]));
+                NativeTraceContract.CheckState(document.RootElement.GetProperty(args[2]));
+                Console.WriteLine("PASS runtime RNG inventory "+args[2]);
+                return 0;
+            }catch(Exception ex){Console.Error.WriteLine(ex.Message);return 1;}
+        }
         if(args.Length==2&&args[0]=="--review")return NativeEvidence.Review(args[1]);
         if(args.Length==2&&args[0]=="--review-solver-prefix")return NativeEvidence.Review(args[1],solverBudgetPrefix:true);
         if(args.Length==2&&args[0]=="--review-solver-room-prefix")return NativeEvidence.Review(args[1],solverRoomPrefix:true);

@@ -1,0 +1,18 @@
+name: Contract checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  core-contracts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Restore core checks
+        run: dotnet restore tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj
+      - name: Run core checks
+        run: dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-restore

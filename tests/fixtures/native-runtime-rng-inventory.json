@@ -1,0 +1,112 @@
+{
+  "fourStream": {
+    "act": 0,
+    "floor": 0,
+    "hp": 80,
+    "maxHp": 80,
+    "gold": 99,
+    "block": 0,
+    "runRng": {
+      "rngs": {
+        "UpFront": {},
+        "Shuffle": {},
+        "UnknownMapPoint": {},
+        "CombatCardGeneration": {},
+        "CombatPotionGeneration": {},
+        "CombatCardSelection": {},
+        "CombatEnergyCosts": {},
+        "CombatTargets": {},
+        "MonsterAi": {},
+        "Niche": {},
+        "CombatOrbs": {},
+        "TreasureRoomRelics": {}
+      }
+    },
+    "playerRng": {
+      "rngs": {
+        "Rewards": {},
+        "Shops": {},
+        "Transformations": {},
+        "NonCombatGeneration": {}
+      }
+    },
+    "eventRng": {},
+    "powers": [],
+    "deck": [],
+    "relics": [],
+    "potions": []
+  },
+  "legacyThreeStream": {
+    "act": 0,
+    "floor": 0,
+    "hp": 80,
+    "maxHp": 80,
+    "gold": 99,
+    "block": 0,
+    "runRng": {
+      "rngs": {
+        "UpFront": {},
+        "Shuffle": {},
+        "UnknownMapPoint": {},
+        "CombatCardGeneration": {},
+        "CombatPotionGeneration": {},
+        "CombatCardSelection": {},
+        "CombatEnergyCosts": {},
+        "CombatTargets": {},
+        "MonsterAi": {},
+        "Niche": {},
+        "CombatOrbs": {},
+        "TreasureRoomRelics": {}
+      }
+    },
+    "playerRng": {
+      "rngs": {
+        "Rewards": {},
+        "Shops": {},
+        "Transformations": {}
+      }
+    },
+    "eventRng": {},
+    "powers": [],
+    "deck": [],
+    "relics": [],
+    "potions": []
+  },
+  "unknownStream": {
+    "act": 0,
+    "floor": 0,
+    "hp": 80,
+    "maxHp": 80,
+    "gold": 99,
+    "block": 0,
+    "runRng": {
+      "rngs": {
+        "UpFront": {},
+        "Shuffle": {},
+        "UnknownMapPoint": {},
+        "CombatCardGeneration": {},
+        "CombatPotionGeneration": {},
+        "CombatCardSelection": {},
+        "CombatEnergyCosts": {},
+        "CombatTargets": {},
+        "MonsterAi": {},
+        "Niche": {},
+        "CombatOrbs": {},
+        "TreasureRoomRelics": {}
+      }
+    },
+    "playerRng": {
+      "rngs": {
+        "Rewards": {},
+        "Shops": {},
+        "Transformations": {},
+        "Unexpected": {}
+      }
+    },
+    "eventRng": {},
+    "powers": [],
+    "deck": [],
+    "relics": [],
+    "potions": []
+  }
+}
