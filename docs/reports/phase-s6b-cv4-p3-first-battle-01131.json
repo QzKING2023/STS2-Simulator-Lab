@@ -1,36 +1,67 @@
 {
-  "schema": "cv4-s6b-first-battle/v1",
+  "schema": "cv4-s6b-first-battle/v3",
   "stage": "S6B",
   "ticket": "CV-4",
-  "classification": "RUNTIME_FAILURE",
-  "stableCode": "RUN-E-PROCESS",
+  "classification": "PARTIAL",
+  "stableCode": "RUN-E-RNG-INVENTORY",
   "modId": "P3MakotoMod",
+  "modVersion": "1.0.5",
   "canonicalProfileId": "sts2-0.113.1-workshop-snapshot-20261116-135113-s1-cv1",
   "canonicalProfileDigest": "20b5c68518fcacb855333c63aed072de16171e59fba829800788f6b975339067",
-  "seed": "CV4_P3_S6B_01",
-  "buildManifest": ".build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json",
-  "runs": {
+  "historical": {
+    "seed": "CV4_P3_S6B_01",
     "primary": ".build/runs/cv4-s6b-native-primary-20261119/run-manifest.json",
-    "repeat": ".build/runs/cv4-s6b-native-repeat-20261119/run-manifest.json"
-  },
-  "observed": {
+    "repeat": ".build/runs/cv4-s6b-native-repeat-20261119/run-manifest.json",
+    "classification": "RUNTIME_FAILURE",
+    "stableCode": "RUN-E-PROCESS",
     "rawExit": -1073741819,
-    "hexExit": "0xC0000005",
     "stop": "ProcessCrashed",
-    "failureSurface": "STS2RitsuLib.RitsuLibFramework.Initialize -> ModDataStore -> Godot.FileAccess static constructor",
-    "firstBattle": "Unobserved",
-    "rewardBoundary": "Unobserved",
-    "leaveCombat": "Unobserved",
-    "cleanup": "Unobserved",
-    "terminal": "Unobserved",
-    "falseTerminal": false
+    "boundary": "RitsuLib initialization / Godot.FileAccess static constructor"
+  },
+  "current": {
+    "buildManifest": ".build/native-build/s6b-cv4-p3-20261120/build-manifest.json",
+    "buildSourceRevision": "6492bd1c2beac557a5b6978613d0ec31ef1f3f2f",
+    "runDirectory": ".build/runs/s6b-cv4-p3-20261120-primary",
+    "runManifest": ".build/runs/s6b-cv4-p3-20261120-primary/run-manifest.json",
+    "result": ".build/runs/s6b-cv4-p3-20261120-primary/result.json",
+    "trace": ".build/runs/s6b-cv4-p3-20261120-primary/trace.jsonl",
+    "finalState": ".build/runs/s6b-cv4-p3-20261120-primary/final-state.json",
+    "seed": "CV4_P3_S6B_01",
+    "rawExit": 0,
+    "stop": "Completed",
+    "terminal": "Death",
+    "lastBoundary": "EndTurn:12",
+    "dispatched": 12,
+    "confirmed": 12,
+    "firstBattle": "PASS",
+    "rewardBoundary": "UNSUPPORTED",
+    "leaveCombat": "UNSUPPORTED",
+    "stateComplete": true,
+    "rngComplete": true,
+    "traceComplete": true,
+    "cleanup": {
+      "registryCleared": true,
+      "pendingTaskStateCleared": true,
+      "hostReferencesCleared": true,
+      "residualModPatchOwners": 0,
+      "observerDetached": false,
+      "runtimeAlcTeardown": false
+    },
+    "evidenceReview": {
+      "status": "RUNTIME_FAILURE",
+      "command": "dotnet .build/native-build/s6b-cv4-p3-20261120/bin/Release/net9.0/SimulatorLab.NativeRun.dll --review .build/runs/s6b-cv4-p3-20261120-primary",
+      "error": "Runtime RNG inventory mismatch"
+    }
   },
   "gates": {
-    "firstBattle": "UNSUPPORTED",
+    "firstBattle": "PASS",
     "reward": "UNSUPPORTED",
     "leaveCombat": "UNSUPPORTED",
-    "cleanup": "RUNTIME_FAILURE",
-    "flow": "UNSUPPORTED"
+    "cleanup": "PARTIAL",
+    "terminal": "OBSERVED_DEATH",
+    "flow": "PARTIAL",
+    "stateRngTrace": "RUNTIME_FAILURE"
   },
-  "reproduction": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 -BuildManifest .build/native-build/cv4-p3-s6a-runnerfix/build-manifest.json -OutputDirectory .build/runs/cv4-s6b-native-primary-20261119 -Scenario foundation-fixture -Seed CV4_P3_S6B_01 -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120"
+  "falseTerminal": false,
+  "reproduction": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/native-run/run-native-slice.ps1 -BuildManifest .build/native-build/s6b-cv4-p3-20261120/build-manifest.json -OutputDirectory .build/runs/s6b-cv4-p3-20261120-primary -Scenario foundation-fixture -Seed CV4_P3_S6B_01 -CanonicalProfilePath docs/reports/phase1-canonical-input-profile-01131-s1.json -PreflightPath .build/evidence/phase6a/cv4-p3-s6a-preflight-ready.json -ResolutionPath .build/evidence/phase6a/cv4-p3-s6a-resolution-runtime-evidence.json -ModId P3MakotoMod -RunKind primary -ProcessTimeoutSeconds 120"
 }
