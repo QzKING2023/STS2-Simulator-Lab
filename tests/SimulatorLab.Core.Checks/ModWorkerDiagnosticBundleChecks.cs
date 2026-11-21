@@ -72,6 +72,23 @@ public static class ModWorkerDiagnosticBundleChecks
             && unsupportedBundle.StopReason == CommunityDiagnosticStopReasonV1.Unsupported
             && unsupportedBundle.StableErrorCode == unsupported.PreflightLineage!.StableCode);
 
+        var runtimeFailure = CreateManifest(
+            status: "failed",
+            exitCode: 1,
+            outcome: "RuntimeFailure",
+            errors: [new(ModWorkerErrorCode.RuntimeFailure, "<worker>", "worker crashed")],
+            preflightOutcome: "Ready");
+        var runtimeFailureBundle = ModWorkerDiagnosticBundleAdapter.Project(new ModWorkerDiagnosticInputV1
+        {
+            Manifest = runtimeFailure,
+            Scenario = "fixture-runtime-failure",
+        });
+        check("mod-worker runtime failure remains distinct", runtimeFailureBundle.Validate().Count == 0
+            && runtimeFailureBundle.Classification == CommunityDiagnosticClassificationV1.RuntimeFailure
+            && runtimeFailureBundle.StopReason == CommunityDiagnosticStopReasonV1.RuntimeFailure
+            && runtimeFailureBundle.StableErrorCode == "MOD-W008"
+            && runtimeFailureBundle.Trace.Any(x => x.Code == "MOD-W008"));
+
         var blocked = CreateManifest(
             status: "blocked",
             exitCode: 2,

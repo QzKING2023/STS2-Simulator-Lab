@@ -60,8 +60,8 @@ public static class ModWorkerDiagnosticBundleAdapter
         var isolation = manifest.Isolation;
         var closure = ResolveDependencyClosure(manifest, lineage, discovery);
 
-        var trace = BuildTrace(input, manifest, errors, classification, stableErrorCode, discovery, preflight, resolution, isolation);
-        var references = BuildEvidenceReferences(input.EvidenceReferences, manifest, errors, discovery, preflight, resolution, isolation);
+        var trace = BuildTrace(input, errors, classification, stableErrorCode, discovery, preflight, resolution, isolation);
+        var references = BuildEvidenceReferences(input.EvidenceReferences, manifest, errors, discovery, preflight, resolution);
         var projection = new CommunityDiagnosticProjectionInputV1
         {
             Profile = ToProfile(manifest, lineage),
@@ -272,7 +272,6 @@ public static class ModWorkerDiagnosticBundleAdapter
 
     private static IReadOnlyList<CommunityDiagnosticTraceEventV1> BuildTrace(
         ModWorkerDiagnosticInputV1 input,
-        ModWorkerRunManifest manifest,
         IReadOnlyList<ModWorkerError> errors,
         CommunityDiagnosticClassificationV1 classification,
         string? stableErrorCode,
@@ -324,8 +323,7 @@ public static class ModWorkerDiagnosticBundleAdapter
         IReadOnlyList<ModWorkerError> errors,
         ModWorkerDiscoverySummary? discovery,
         ModWorkerPreflightLineageV1? preflight,
-        ModWorkerResolutionLineageV1? resolution,
-        ModWorkerIsolationEvidence isolation)
+        ModWorkerResolutionLineageV1? resolution)
     {
         var references = (supplied ?? []).ToList();
         references.Add(new(CommunityDiagnosticEvidenceKindV1.Manifest, "run-manifest.json"));
