@@ -103,9 +103,23 @@ public static class CommunityDiagnosticBundleExportService
             + Path.DirectorySeparatorChar;
         if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             throw new IOException($"{label} must stay under the permitted output root: {candidate}");
-        if (Directory.Exists(candidate) && IsReparsePoint(new DirectoryInfo(candidate)))
-            throw new IOException($"{label} cannot be a reparse point: {candidate}");
+        EnsureNoReparsePath(root, candidate, label);
         return candidate;
+    }
+
+    private static void EnsureNoReparsePath(string root, string candidate, string label)
+    {
+        var relative = Path.GetRelativePath(root, candidate);
+        var current = root;
+        if (IsReparsePoint(new DirectoryInfo(current)))
+            throw new IOException($"Permitted output root cannot be a reparse point: {current}");
+        foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar,
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            current = Path.Combine(current, segment);
+            if (Directory.Exists(current) && IsReparsePoint(new DirectoryInfo(current)))
+                throw new IOException($"{label} cannot cross a reparse point: {current}");
+        }
     }
 
     private static void EnsureWritableFile(string output, string name)
