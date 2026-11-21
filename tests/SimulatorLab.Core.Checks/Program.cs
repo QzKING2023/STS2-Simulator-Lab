@@ -920,6 +920,7 @@ var allAdapterCodes = AdapterErrorCatalog.AllCodes.Select(AdapterErrorCatalog.St
 Check("adapter error codes are stable and complete", allAdapterCodes.Length == 13 && allAdapterCodes.Distinct(StringComparer.Ordinal).Count() == 13 && AdapterErrorCatalog.AllCodes.Contains(AdapterErrorCode.RuntimeFailure));
 SimulatorLab.Core.Checks.WatcherStage5RewardTeardownChecks.Run(Check);
 SimulatorLab.Core.Checks.WatcherStage6Checks.Run(Check);
+SimulatorLab.Core.Checks.CommunityDiagnosticBundleChecks.Run(Check);
 SimulatorLab.Core.Checks.FoundationGateRollupChecks.Run(Check);
 foreach (var failure in SimulatorLab.Core.Checks.BaseLibStage5Checks.Run(Path.GetFullPath(".")))
     Check($"S5A BaseLib evidence {failure}", false);
