@@ -1,0 +1,60 @@
+{
+  "schema": "native-run-manifest/v1",
+  "runId": "native-fixture",
+  "evidenceKind": "Primary",
+  "startedUtc": "2026-11-21T00:00:00Z",
+  "finishedUtc": "2026-11-21T00:01:00Z",
+  "processId": 17,
+  "inputDigest": "fixture-input",
+  "canonicalInput": {
+    "schema": "canonical-run-input/v1",
+    "profileId": "native-fixture-profile",
+    "profileDigest": "profile-digest",
+    "producerLineage": {
+      "gameInput": "game-input/v1",
+      "snapshot": "snapshot/v1",
+      "worker": "native-worker/v1",
+      "adapter": "native-run/v1",
+      "collector": "native-collector/v1"
+    },
+    "targetGameVersion": "fixture-target",
+    "gameCommit": "fixture-commit",
+    "mainAssemblyHash": 0,
+    "snapshotId": "native-fixture-snapshot",
+    "snapshotContentSha256": "snapshot-content",
+    "snapshotManifestSha256": "snapshot-manifest",
+    "modId": "FixtureMod",
+    "modVersion": "1.2.3",
+    "dependencyClosure": ["BaseLib", "FixtureLib"],
+    "seed": "NATIVE-01",
+    "workerIdentity": "SimulatorLab.NativeRun",
+    "configuration": "{\"scenario\":\"fixture-victory\"}",
+    "adapter": "native-run/v1",
+    "collector": "native-collector/v1"
+  },
+  "profileLineage": {
+    "schema": "run-evidence-lineage/v1",
+    "profileId": "native-fixture-profile",
+    "profileDigest": "profile-digest",
+    "targetGameVersion": "fixture-target",
+    "gameCommit": "fixture-commit",
+    "mainAssemblyHash": 0,
+    "snapshotId": "native-fixture-snapshot",
+    "snapshotContentSha256": "snapshot-content",
+    "snapshotManifestSha256": "snapshot-manifest",
+    "producers": {
+      "gameInput": "game-input/v1",
+      "snapshot": "snapshot/v1",
+      "worker": "native-worker/v1",
+      "adapter": "native-run/v1",
+      "collector": "native-collector/v1"
+    }
+  },
+  "terminal": "RunVictory",
+  "stop": "Completed",
+  "lastBoundary": "run-win-completed",
+  "lifecycleBoundaries": ["run-win-completed"],
+  "completeStateEvidence": true,
+  "completeRngEvidence": true,
+  "completeTraceEvidence": true
+}

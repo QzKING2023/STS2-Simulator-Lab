@@ -1,0 +1,12 @@
+{
+  "schema": "native-process/v1",
+  "seed": "NATIVE-01",
+  "scenario": "fixture-victory",
+  "observation": "native",
+  "rawExit": 0,
+  "watchdogExpired": false,
+  "reportPresent": true,
+  "exitConsistent": true,
+  "stop": "Completed",
+  "runKind": "Primary"
+}

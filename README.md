@@ -30,7 +30,9 @@ Core protocol checks do not require game or Mod assemblies:
 dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj
 ~~~
 
-The same executable owns the retained evidence checks. Use `--validate-evidence-manifest`, `--write-baselib-evidence`, or `--reevaluate-minion-evidence` after `--` when a report needs one focused check.
+The same executable owns the retained evidence checks. Use `--validate-evidence-manifest`, `--write-baselib-evidence`, `--reevaluate-minion-evidence`, or `--validate-native-diagnostic-bundle` after `--` when a report needs one focused check. The native bundle check reads the committed producer-shaped fixture under `tests/SimulatorLab.Core.Checks/Fixtures/native-run/` and avoids a full Core harness probe.
+
+The diff-scoped defense-boundary probe is available with `pwsh -NoProfile -File tools/maintenance/test-defense-boundary-diff.ps1`. It checks added runtime, build, and contract lines for new hardcoded game version, commit, build, or digest pins while leaving historical documentation and fixture paths available as explicit archival inputs.
 
 Game-bound runs require locally supplied game assemblies and the prepared harness. Use `tools/native-run/build-native-run.ps1` (pass `-Force` to overwrite an existing output root) and `run-native-slice.ps1`; the [final report](docs/milestones/M1_FINAL_ACCEPTANCE.md#6-复现入口与证据位置) describes the exact responsibilities and replay mode. Local locks, binaries and original evidence stay in ignored `.build/` directories; hashes in reports do not imply those assets are bundled.
 

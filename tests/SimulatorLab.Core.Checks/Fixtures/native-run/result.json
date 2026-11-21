@@ -1,0 +1,12 @@
+{
+  "result": {
+    "schema": "native-run-result/v1",
+    "terminal": "RunVictory",
+    "stop": "Completed",
+    "comparison": "Exact",
+    "dispatched": 1,
+    "confirmed": 1,
+    "dataComplete": true,
+    "lastBoundary": "run-win-completed"
+  }
+}

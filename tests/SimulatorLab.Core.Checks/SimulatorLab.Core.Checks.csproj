@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SimulatorLab.Core/SimulatorLab.Core.csproj" />
+    <None Update="Fixtures\native-run\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

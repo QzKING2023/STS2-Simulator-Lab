@@ -9,9 +9,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+      - name: Check defense-boundary diff
+        shell: pwsh
+        run: |
+          $base = if ("${{ github.event_name }}" -eq "pull_request") { "${{ github.event.pull_request.base.sha }}" } else { "${{ github.event.before }}" }
+          pwsh -NoProfile -File tools/maintenance/test-defense-boundary-diff.ps1 -BaseRevision $base
       - name: Restore core checks
         run: dotnet restore tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj
       - name: Run core checks

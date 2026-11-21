@@ -41,6 +41,9 @@ if (args.Length == 1 && args[0] == "--write-baselib-evidence")
 if (args.Length == 1 && args[0] == "--reevaluate-minion-evidence")
     return ReevaluateMinionEvidence();
 
+if (args.Length == 1 && args[0] == "--validate-native-diagnostic-bundle")
+    return ValidateNativeDiagnosticBundle();
+
 int ValidateEvidenceManifest()
 {
     static void CheckEvidence(string name, bool value)
@@ -168,6 +171,27 @@ int ReevaluateMinionEvidence()
     File.WriteAllText(path, evaluated.Evidence.ToJson());
     Console.WriteLine($"PASS {evaluated.Evidence.Schema} status={evaluated.Evidence.Status} unsupported={evaluated.Evidence.FailureDenominator.Unsupported} unrun={evaluated.Evidence.FailureDenominator.Unrun} digest={evaluated.Evidence.EvidenceDigest}");
     return 0;
+}
+
+int ValidateNativeDiagnosticBundle()
+{
+    var checks = 0;
+    try
+    {
+        SimulatorLab.Core.Checks.NativeRunDiagnosticBundleChecks.Run((name, condition) =>
+        {
+            if (!condition) throw new InvalidOperationException($"FAIL {name}");
+            checks++;
+            Console.WriteLine($"PASS {name}");
+        });
+        Console.WriteLine($"PASS native diagnostic bundle checks ({checks})");
+        return 0;
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error.Message);
+        return 1;
+    }
 }
 
 string RepositoryRoot() => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));

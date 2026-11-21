@@ -1,4 +1,3 @@
-using System.Text.Json;
 using SimulatorLab.Core;
 
 namespace SimulatorLab.Core.Checks;
@@ -222,30 +221,12 @@ public static class NativeRunDiagnosticBundleChecks
         }
         check("native adapter rejects contradictory result records", contradictoryResultRejected);
 
-        var root = Path.Combine(Path.GetTempPath(), "simulatorlab-native-bundle-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Directory.CreateDirectory(root);
-            var manifestJson = JsonSerializer.Serialize(completed, CommunityDiagnosticBundleJson.Options)
-                .Replace("\"producerLineage\"", "\"producers\"", StringComparison.Ordinal);
-            File.WriteAllText(Path.Combine(root, "run-manifest.json"), manifestJson);
-            File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { result = new
-            {
-                schema = "native-run-result/v1", terminal = "RunVictory", stop = "Completed", comparison = "Exact",
-                dispatched = 1, confirmed = 1, dataComplete = true, lastBoundary = "run-win-completed"
-            } }, CommunityDiagnosticBundleJson.Options));
-            File.WriteAllText(Path.Combine(root, "process.json"), "{\"schema\":\"native-process/v1\",\"scenario\":\"fixture-victory\",\"reportPresent\":true,\"exitConsistent\":true}");
-            File.WriteAllText(Path.Combine(root, "trace.jsonl"), "{\"seq\":0,\"payload\":{\"kind\":\"run-win-completed\",\"context\":\"run\",\"detail\":{\"summary\":\"native run victory\"}}}");
-            var directoryBundle = NativeRunDiagnosticBundleAdapter.ExportDirectory(root);
-            check("native directory export reads existing records and producer lineage", directoryBundle.Validate().Count == 0
-                && directoryBundle.Classification == CommunityDiagnosticClassificationV1.Pass
-                && directoryBundle.Reproduction.Scenario == "fixture-victory"
-                && directoryBundle.Lineage.Collector == input.ProducerLineage!.Collector
-                && directoryBundle.EvidenceReferences.Any(x => x.Reference == "trace.jsonl"));
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
+        var fixtureDirectory = Path.Combine(AppContext.BaseDirectory, "Fixtures", "native-run");
+        var directoryBundle = NativeRunDiagnosticBundleAdapter.ExportDirectory(fixtureDirectory);
+        check("native directory export reads committed producer-shaped fixture", directoryBundle.Validate().Count == 0
+            && directoryBundle.Classification == CommunityDiagnosticClassificationV1.Pass
+            && directoryBundle.Reproduction.Scenario == "fixture-victory"
+            && directoryBundle.Lineage.Collector == input.ProducerLineage!.Collector
+            && directoryBundle.EvidenceReferences.Any(x => x.Reference == "trace.jsonl"));
     }
 }
