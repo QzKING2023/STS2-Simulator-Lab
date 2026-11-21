@@ -6,9 +6,10 @@ Builds a reviewable Developer Compatibility Preview package under .build.
 
 .DESCRIPTION
 The package is assembled from explicit source and documentation paths. Game
-and Mod inputs are never copied. A prebuilt runner may be supplied with
--RunnerPath; it is copied into the package's runner directory and is the only
-binary permitted in the package.
+and Mod inputs are never copied. By default the script publishes the
+community preview as a single-file runner. An existing runner may be supplied
+with -RunnerPath; it is copied into the package's runner directory and is the
+only binary permitted in the package.
 ##>
 [CmdletBinding()]
 param(
@@ -121,14 +122,18 @@ $includedFiles = @(
 if (-not [string]::IsNullOrWhiteSpace($RunnerPath)) {
     $runner = [IO.Path]::GetFullPath($RunnerPath)
     if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw "Runner is missing: $runner" }
-}
-elseif (-not $DryRun) {
-    throw 'A prebuilt runner is required. Pass -RunnerPath or use -DryRun to inspect the plan.'
+    $runnerItem = Get-Item -LiteralPath $runner -Force
+    if (Test-ReparsePoint $runnerItem) { throw "Runner is a reparse point: $runner" }
 }
 
+$runnerPlan = if ($RunnerPath) {
+    [IO.Path]::GetFullPath($RunnerPath)
+} else {
+    'dotnet publish tools/community-preview/SimulatorLab.CommunityPreview.csproj (win-x64 single-file)'
+}
 $plan = [ordered]@{
     output = $outputRoot
-    runner = if ($RunnerPath) { [IO.Path]::GetFullPath($RunnerPath) } else { $null }
+    runner = $runnerPlan
     included = @($includedTrees + $includedFiles + 'runner/SimulatorLab.CommunityPreview.exe')
     excluded = @('game binaries/assets', 'Mod DLL/EXE/PCK/resource payloads', 'saves, Steam, cloud, Workshop inputs', 'decompiled sources', 'private research and original run directories')
 }
@@ -146,7 +151,27 @@ try {
     Remove-GeneratedDirectories -Root $staging
     $runnerTarget = Join-Path $staging 'runner/SimulatorLab.CommunityPreview.exe'
     New-Item -ItemType Directory -Path (Split-Path -Parent $runnerTarget) -Force | Out-Null
-    Copy-Item -LiteralPath ([IO.Path]::GetFullPath($RunnerPath)) -Destination $runnerTarget -Force
+    if ($RunnerPath) {
+        Copy-Item -LiteralPath ([IO.Path]::GetFullPath($RunnerPath)) -Destination $runnerTarget -Force
+    } else {
+        $runnerPublishRoot = Join-Path $buildRoot ('.runner-publish-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runnerPublishRoot -Force | Out-Null
+        try {
+            $project = Join-Path $labRoot 'tools/community-preview/SimulatorLab.CommunityPreview.csproj'
+            & dotnet publish $project -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o $runnerPublishRoot
+            if ($LASTEXITCODE -ne 0) { throw "Runner publish failed with exit code $LASTEXITCODE." }
+            $publishedRunner = Join-Path $runnerPublishRoot 'SimulatorLab.CommunityPreview.exe'
+            if (-not (Test-Path -LiteralPath $publishedRunner -PathType Leaf)) {
+                throw "Runner publish did not produce: $publishedRunner"
+            }
+            Copy-Item -LiteralPath $publishedRunner -Destination $runnerTarget -Force
+        }
+        finally {
+            if (Test-Path -LiteralPath $runnerPublishRoot) {
+                Remove-OutputSafely -Path $runnerPublishRoot
+            }
+        }
+    }
 
     $manifest = Get-Content -LiteralPath (Join-Path $labRoot $manifestRelative) -Raw | ConvertFrom-Json
     $manifest | Add-Member -NotePropertyName generatedUtc -NotePropertyValue ([DateTime]::UtcNow.ToString('o'))

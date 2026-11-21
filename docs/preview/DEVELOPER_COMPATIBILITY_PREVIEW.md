@@ -23,6 +23,18 @@ files, Mod DLL/PCK/resource payloads, saves, decompiled sources, or private
 research artifacts. See [`PREVIEW_PACKAGE_MANIFEST.json`](PREVIEW_PACKAGE_MANIFEST.json)
 for the included and excluded paths.
 
+Maintainers can assemble the package with the bundled packaging command:
+
+```powershell
+pwsh -NoProfile -File tools/community-preview/package-preview.ps1 `
+  -OutputDirectory .build/community-preview-package
+```
+
+The command publishes the community preview as a single-file Windows runner
+when `-RunnerPath` is omitted. An already-built runner can be supplied with
+`-RunnerPath`; either way, only that runner executable is copied into the
+package.
+
 ## Run and export locally
 
 Run the preview with the supplied runner and your own game/Mod inputs. The

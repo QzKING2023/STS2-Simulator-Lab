@@ -72,6 +72,9 @@ public static class PreviewPackageChecks
             packageScriptText.Contains(".build", StringComparison.Ordinal)
             && packageScriptText.Contains("ReparsePoint", StringComparison.Ordinal)
             && packageScriptText.Contains("excluded artifacts", StringComparison.Ordinal));
+        check("preview package script publishes a runner when none is supplied",
+            packageScriptText.Contains("dotnet publish", StringComparison.OrdinalIgnoreCase)
+            && packageScriptText.Contains("PublishSingleFile", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string FindRepositoryRoot()
