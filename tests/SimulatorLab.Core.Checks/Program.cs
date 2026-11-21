@@ -44,6 +44,9 @@ if (args.Length == 1 && args[0] == "--reevaluate-minion-evidence")
 if (args.Length == 1 && args[0] == "--validate-native-diagnostic-bundle")
     return ValidateNativeDiagnosticBundle();
 
+if (args.Length == 1 && args[0] == "--validate-mod-worker-diagnostic-bundle")
+    return ValidateModWorkerDiagnosticBundle();
+
 int ValidateEvidenceManifest()
 {
     static void CheckEvidence(string name, bool value)
@@ -185,6 +188,27 @@ int ValidateNativeDiagnosticBundle()
             Console.WriteLine($"PASS {name}");
         });
         Console.WriteLine($"PASS native diagnostic bundle checks ({checks})");
+        return 0;
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error.Message);
+        return 1;
+    }
+}
+
+int ValidateModWorkerDiagnosticBundle()
+{
+    var checks = 0;
+    try
+    {
+        SimulatorLab.Core.Checks.ModWorkerDiagnosticBundleChecks.Run((name, condition) =>
+        {
+            if (!condition) throw new InvalidOperationException($"FAIL {name}");
+            checks++;
+            Console.WriteLine($"PASS {name}");
+        });
+        Console.WriteLine($"PASS Mod-worker diagnostic bundle checks ({checks})");
         return 0;
     }
     catch (Exception error)
