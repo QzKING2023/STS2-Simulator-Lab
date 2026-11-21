@@ -60,6 +60,11 @@ function Remove-OutputSafely {
     if (-not ($item -is [IO.DirectoryInfo]) -or (Test-ReparsePoint $item)) {
         throw "Package output is not a plain directory: $Path"
     }
+    foreach ($child in Get-ChildItem -LiteralPath $Path -Recurse -Force) {
+        if (Test-ReparsePoint $child) {
+            throw "Package output contains a reparse point: $($child.FullName)"
+        }
+    }
     Remove-Item -LiteralPath $Path -Recurse -Force
 }
 
@@ -156,6 +161,7 @@ try {
     if ($forbidden.Count -gt 0) { throw "Package contains excluded artifacts: $($forbidden.FullName -join ', ')" }
 
     Remove-OutputSafely -Path $outputRoot
+    New-Item -ItemType Directory -Path (Split-Path -Parent $outputRoot) -Force | Out-Null
     Move-Item -LiteralPath $staging -Destination $outputRoot -Force
     Write-Output "Package: $outputRoot"
 }
