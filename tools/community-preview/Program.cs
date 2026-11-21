@@ -45,15 +45,24 @@ static string ResolveBundlePath(string path)
 
 static string FindRepositoryRoot()
 {
-    var current = new DirectoryInfo(Environment.CurrentDirectory);
-    while (current is not null)
+    foreach (var seed in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
     {
-        var gitPath = Path.Combine(current.FullName, ".git");
-        if (Directory.Exists(gitPath) || File.Exists(gitPath)) return current.FullName;
-        current = current.Parent;
+        var current = new DirectoryInfo(Path.GetFullPath(seed));
+        while (current is not null)
+        {
+            var gitPath = Path.Combine(current.FullName, ".git");
+            if (Directory.Exists(gitPath) || File.Exists(gitPath) || IsPreviewPackageRoot(current))
+                return current.FullName;
+            current = current.Parent;
+        }
     }
-    throw new DirectoryNotFoundException("Run the community preview command from inside the repository.");
+    throw new DirectoryNotFoundException("Run the community preview command from inside the repository or an unpacked preview package.");
 }
+
+static bool IsPreviewPackageRoot(DirectoryInfo candidate) =>
+    File.Exists(Path.Combine(candidate.FullName, "LICENSE"))
+    && File.Exists(Path.Combine(candidate.FullName, "docs", "preview", "PREVIEW_PACKAGE_MANIFEST.json"))
+    && Directory.Exists(Path.Combine(candidate.FullName, "tools", "community-preview"));
 
 static class CommandLine
 {

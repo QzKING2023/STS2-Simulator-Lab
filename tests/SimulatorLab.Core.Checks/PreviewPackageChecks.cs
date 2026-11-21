@@ -18,14 +18,16 @@ public static class PreviewPackageChecks
         var templatePath = Path.Combine(root, ".github", "ISSUE_TEMPLATE", "community-diagnostic-bundle.yml");
         var packageScript = Path.Combine(root, "tools", "community-preview", "package-preview.ps1");
         var exportScript = Path.Combine(root, "tools", "community-preview", "export-community-diagnostic.ps1");
+        var runnerProgram = Path.Combine(root, "tools", "community-preview", "Program.cs");
 
         check("preview package manifest exists", File.Exists(manifestPath));
         check("preview release guide exists", File.Exists(guidePath));
         check("preview Issue form exists", File.Exists(templatePath));
         check("preview package script exists", File.Exists(packageScript));
         check("preview export wrapper exists", File.Exists(exportScript));
+        check("preview runner source exists", File.Exists(runnerProgram));
         if (!File.Exists(manifestPath) || !File.Exists(guidePath) || !File.Exists(templatePath)
-            || !File.Exists(packageScript) || !File.Exists(exportScript)) return;
+            || !File.Exists(packageScript) || !File.Exists(exportScript) || !File.Exists(runnerProgram)) return;
 
         using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
         var manifest = document.RootElement;
@@ -75,6 +77,11 @@ public static class PreviewPackageChecks
         check("preview package script publishes a runner when none is supplied",
             packageScriptText.Contains("dotnet publish", StringComparison.OrdinalIgnoreCase)
             && packageScriptText.Contains("PublishSingleFile", StringComparison.OrdinalIgnoreCase));
+
+        var runnerProgramText = File.ReadAllText(runnerProgram);
+        check("preview runner discovers an unpacked package root",
+            runnerProgramText.Contains("AppContext.BaseDirectory", StringComparison.Ordinal)
+            && runnerProgramText.Contains("PREVIEW_PACKAGE_MANIFEST.json", StringComparison.Ordinal));
     }
 
     private static string FindRepositoryRoot()
