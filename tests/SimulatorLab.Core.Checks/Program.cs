@@ -50,6 +50,9 @@ if (args.Length == 1 && args[0] == "--validate-mod-worker-diagnostic-bundle")
 if (args.Length == 1 && args[0] == "--validate-community-diagnostic-export")
     return ValidateCommunityDiagnosticExport();
 
+if (args.Length == 1 && args[0] == "--validate-community-preview-package")
+    return ValidateCommunityPreviewPackage();
+
 int ValidateEvidenceManifest()
 {
     static void CheckEvidence(string name, bool value)
@@ -233,6 +236,27 @@ int ValidateCommunityDiagnosticExport()
             Console.WriteLine($"PASS {name}");
         });
         Console.WriteLine($"PASS community diagnostic export checks ({checks})");
+        return 0;
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error.Message);
+        return 1;
+    }
+}
+
+int ValidateCommunityPreviewPackage()
+{
+    var checks = 0;
+    try
+    {
+        SimulatorLab.Core.Checks.PreviewPackageChecks.Run((name, condition) =>
+        {
+            if (!condition) throw new InvalidOperationException($"FAIL {name}");
+            checks++;
+            Console.WriteLine($"PASS {name}");
+        });
+        Console.WriteLine($"PASS community preview package checks ({checks})");
         return 0;
     }
     catch (Exception error)
@@ -996,6 +1020,7 @@ SimulatorLab.Core.Checks.CommunityDiagnosticBundleChecks.Run(Check);
 SimulatorLab.Core.Checks.NativeRunDiagnosticBundleChecks.Run(Check);
 SimulatorLab.Core.Checks.ModWorkerDiagnosticBundleChecks.Run(Check);
 SimulatorLab.Core.Checks.CommunityDiagnosticBundleExportChecks.Run(Check);
+SimulatorLab.Core.Checks.PreviewPackageChecks.Run(Check);
 SimulatorLab.Core.Checks.FoundationGateRollupChecks.Run(Check);
 foreach (var failure in SimulatorLab.Core.Checks.BaseLibStage5Checks.Run(Path.GetFullPath(".")))
     Check($"S5A BaseLib evidence {failure}", false);

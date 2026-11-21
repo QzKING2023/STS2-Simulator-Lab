@@ -1,0 +1,40 @@
+{
+  "schema": "developer-compatibility-preview-package/v1",
+  "previewVersion": "0.113.1-preview.1",
+  "canonicalInputProfile": {
+    "path": "docs/reports/phase0-canonical-input-profile-01131-current.json",
+    "profileId": "sts2-0.113.1-workshop-snapshot-20261116-135113",
+    "targetGameVersion": "0.113.1"
+  },
+  "included": [
+    "src/",
+    "tests/",
+    "tools/community-preview/",
+    "docs/preview/",
+    "docs/reports/phase0-canonical-input-profile-01131-current.json",
+    "runner/SimulatorLab.CommunityPreview.exe",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "excluded": [
+    "game binaries and game assets",
+    "Mod DLL, EXE, PCK, resource, and source payloads",
+    "Steam, cloud, Workshop, and formal save data",
+    "decompiled game sources",
+    "private research artifacts and original run directories",
+    "automatic upload services and background telemetry"
+  ],
+  "exportCommand": "tools/community-preview/export-community-diagnostic.ps1",
+  "issueTemplate": ".github/ISSUE_TEMPLATE/community-diagnostic-bundle.yml",
+  "classificationVocabulary": [
+    "PASS",
+    "PARTIAL",
+    "UNSUPPORTED",
+    "RuntimeFailure",
+    "EnvironmentBlocked",
+    "Unrun"
+  ],
+  "profileChangePolicy": "A changed profile or collector receives a new preview/report version; prior reports remain unchanged.",
+  "submissionPolicy": "Community uploads are triage submissions until maintainer reproduction under the same profile and collector."
+}

@@ -1,0 +1,82 @@
+name: Community diagnostic bundle
+description: Submit an inspected Developer Compatibility Preview bundle for triage.
+title: "[Preview] "
+labels:
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Attach the inspected `community-diagnostic-bundle.json` produced by the local exporter.
+        This form starts triage; a submission is not accepted evidence until maintainers reproduce it
+        under the same canonical-input profile and collector. No repair-time SLA is promised.
+  - type: input
+    id: profile
+    attributes:
+      label: Canonical-input profile
+      description: Copy the profile ID and target version from the bundle.
+      placeholder: sts2-0.113.1-workshop-snapshot-20261116-135113 / 0.113.1
+    validations:
+      required: true
+  - type: input
+    id: bundle
+    attributes:
+      label: Bundle path or attachment
+      description: Attach the JSON file and paste its filename here.
+      placeholder: community-diagnostic-bundle.json
+    validations:
+      required: true
+  - type: dropdown
+    id: classification
+    attributes:
+      label: Result classification
+      description: Select the classification shown by the inspected bundle.
+      options:
+        - PASS
+        - PARTIAL
+        - UNSUPPORTED
+        - RuntimeFailure
+        - EnvironmentBlocked
+        - Unrun
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Triage category
+      description: Choose the first handling category for this submission.
+      options:
+        - collection
+        - reproduction
+        - classification
+    validations:
+      required: true
+  - type: input
+    id: mod
+    attributes:
+      label: Mod and version
+      description: Use the Mod ID and version retained in the bundle.
+      placeholder: ExampleMod 1.2.3
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependency closure
+      description: Paste the dependency identities shown in the bundle.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction parameters
+      description: Include seed, scenario, configuration, collector, and the steps that produced the result.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional triage notes
+      description: Share only sanitized observations. Do not attach game/Mod binaries, source, saves, Steam identity, or absolute paths.
+    validations:
+      required: false
