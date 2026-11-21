@@ -87,6 +87,33 @@ public static class CommunityDiagnosticBundleChecks
             && bundle.Profile.AdapterVersion == input.Profile.AdapterVersion
             && bundle.Lineage.Collector == input.Lineage.Collector
             && bundle.Lineage.Adapter == input.Lineage.Adapter);
+        var canonicalProfile = new CanonicalInputProfileV1
+        {
+            ProfileId = input.Profile.ProfileId,
+            ProfileDigest = input.Profile.ProfileDigest!,
+            TargetGameVersion = input.Profile.TargetGameVersion,
+            GameCommit = input.Profile.GameCommit!,
+            MainAssemblyHash = input.Profile.MainAssemblyHash!.Value,
+            GameReleaseInfoSha256 = input.Profile.GameReleaseInfoSha256!,
+            SnapshotId = input.Profile.SnapshotId,
+            SnapshotContentSha256 = input.Profile.SnapshotContentSha256!,
+            SnapshotManifestSha256 = input.Profile.SnapshotManifestSha256!,
+            AdapterVersion = input.Profile.AdapterVersion,
+            Producers = new CanonicalInputProducerLineageV1
+            {
+                GameInput = input.Lineage.GameInput,
+                Snapshot = input.Lineage.Snapshot,
+                Worker = input.Lineage.Worker,
+                Adapter = input.Lineage.Adapter,
+                Collector = input.Lineage.Collector,
+            },
+        };
+        var profileProjection = CommunityDiagnosticProfileV1.FromProfile(canonicalProfile);
+        check("community profile adapter preserves canonical identity", profileProjection.ProfileId == canonicalProfile.ProfileId
+            && profileProjection.GameCommit == canonicalProfile.GameCommit
+            && profileProjection.MainAssemblyHash == canonicalProfile.MainAssemblyHash
+            && profileProjection.GameReleaseInfoSha256 == canonicalProfile.GameReleaseInfoSha256
+            && profileProjection.AdapterVersion == canonicalProfile.AdapterVersion);
         check("community bundle keeps reproduction and failure classification", bundle.Reproduction.Seed == input.Reproduction.Seed
             && bundle.RunKind == CommunityDiagnosticRunKindV1.Failure
             && bundle.Classification == CommunityDiagnosticClassificationV1.RuntimeFailure
@@ -135,5 +162,27 @@ public static class CommunityDiagnosticBundleChecks
             "{\"schema\":\"community-diagnostic-bundle/v1\",\"profile\":null}",
             CommunityDiagnosticBundleJson.Options);
         check("community bundle malformed structure is rejected", malformed is not null && malformed.Validate().Count > 0);
+        var unboundRun = new CanonicalRunInputV1
+        {
+            ModId = "FixtureMod",
+            ModVersion = "1.2.3",
+            Seed = "COMMUNITY-01",
+            Configuration = "offline;single-player",
+        };
+        var rejectsUnbound = false;
+        try
+        {
+            CommunityDiagnosticBundleProjector.FromCanonicalRun(
+                unboundRun,
+                "first-battle",
+                CommunityDiagnosticRunKindV1.Primary,
+                CommunityDiagnosticClassificationV1.Unrun,
+                CommunityDiagnosticStopReasonV1.Unrun);
+        }
+        catch (ArgumentException)
+        {
+            rejectsUnbound = true;
+        }
+        check("community canonical export rejects unbound input", rejectsUnbound);
     }
 }
