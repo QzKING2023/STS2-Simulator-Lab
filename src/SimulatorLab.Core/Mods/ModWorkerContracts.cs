@@ -35,7 +35,10 @@ public sealed record ModWorkerInput(
     string? PreflightReportPath = null,
     string? RepairedCopyReportPath = null,
     string? RepairedCopyPath = null,
-    bool RequirePreflight = false);
+    bool RequirePreflight = false,
+    string? ModVersion = null,
+    string? Scenario = null,
+    string? Configuration = null);
 
 public sealed record ModWorkerAccessAttempt(string? Operation = null, string? Path = null);
 public sealed record ModWorkerWriteAttempt(string? Operation = null, string? Path = null);
@@ -238,6 +241,9 @@ public sealed record ModWorkerRunManifest(
     public ModWorkerCollectorLineageV1? CollectorLineage { get; init; }
     public string? RuntimeCompatibilityEvidencePath { get; init; }
     public string? RuntimeCompatibilityEvidenceId { get; init; }
+    public string? ModVersion { get; init; }
+    public string? Scenario { get; init; }
+    public string? Configuration { get; init; }
 }
 
 public static class ModWorkerJson

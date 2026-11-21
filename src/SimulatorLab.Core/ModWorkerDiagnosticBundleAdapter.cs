@@ -77,7 +77,7 @@ public static class ModWorkerDiagnosticBundleAdapter
             Mod = new CommunityDiagnosticModMetadataV1
             {
                 ModId = FirstNonEmpty(manifest.ModId, "redacted-mod"),
-                ModVersion = FirstNonEmpty(input.ModVersion, "unknown"),
+                ModVersion = FirstNonEmpty(manifest.ModVersion, input.ModVersion, "unknown"),
                 DependencyClosure = closure,
                 RuntimeCompatibility = manifest.RuntimeCompatibilityEvidenceId,
             },
@@ -85,8 +85,8 @@ public static class ModWorkerDiagnosticBundleAdapter
             {
                 RunId = FirstNonEmpty(manifest.RunId, "mod-worker-run"),
                 Seed = FirstNonEmpty(manifest.Seed, "mod-worker-seed"),
-                Scenario = FirstNonEmpty(input.Scenario, "mod-worker"),
-                Configuration = FirstNonEmpty(input.Configuration, "offline;mod-worker"),
+                Scenario = FirstNonEmpty(manifest.Scenario, input.Scenario, "mod-worker"),
+                Configuration = FirstNonEmpty(manifest.Configuration, input.Configuration, "offline;mod-worker"),
                 InputDigest = manifest.InputDigest,
             },
             RunKind = ResolveRunKind(manifest, classification),

@@ -21,7 +21,6 @@ public static class ModWorkerDiagnosticBundleChecks
         var success = ModWorkerDiagnosticBundleAdapter.Project(new ModWorkerDiagnosticInputV1
         {
             Manifest = successful,
-            Scenario = "fixture-discovery",
             EvidenceReferences =
             [
                 new(CommunityDiagnosticEvidenceKindV1.Manifest, "run-manifest.json"),
@@ -42,7 +41,9 @@ public static class ModWorkerDiagnosticBundleChecks
             && success.Lineage.Adapter == "mod-worker-adapter/v1"
             && success.Lineage.Collector == "mod-worker-collector/v1"
             && success.Reproduction.Seed == "WORKER-01"
-            && success.Reproduction.Scenario == "fixture-discovery");
+            && success.Mod.ModVersion == "1.2.3"
+            && success.Reproduction.Scenario == "producer-discovery"
+            && success.Reproduction.Configuration == "offline;single-player");
         check("mod-worker success retains discovery and isolation summaries", success.Trace.Any(x => x.Kind == "discovery")
             && success.Trace.Any(x => x.Kind == "boundary" && x.Boundary == "mod-worker-isolation")
             && success.EvidenceReferences.Any(x => x.Reference == "run-manifest.json#discovery")
@@ -122,7 +123,7 @@ public static class ModWorkerDiagnosticBundleChecks
             EvidenceReferences = [new(CommunityDiagnosticEvidenceKindV1.Manifest, "run-manifest.json")],
         });
         check("mod-worker projection is deterministic", reordered.ToJson(indented: false) == reorderedAgain.ToJson(indented: false)
-            && success.ToHumanReadable().Contains("fixture-discovery", StringComparison.Ordinal));
+            && success.ToHumanReadable().Contains("producer-discovery", StringComparison.Ordinal));
 
         var fixtureDirectory = Path.Combine(Path.GetTempPath(), "simulatorlab-mod-worker-fixture-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixtureDirectory);
@@ -192,6 +193,9 @@ public static class ModWorkerDiagnosticBundleChecks
             WorkerIdentity = "mod-worker-run/v1",
             AdapterIdentity = "mod-worker-adapter/v1",
             CollectorIdentity = "mod-worker-collector/v1",
+            ModVersion = "1.2.3",
+            Scenario = "producer-discovery",
+            Configuration = "offline;single-player",
             Outcome = outcome,
             StableErrorCode = errors.Count == 0 ? null : errors[0].StableCode,
             ProfileLineage = new ModWorkerProfileLineageV1(

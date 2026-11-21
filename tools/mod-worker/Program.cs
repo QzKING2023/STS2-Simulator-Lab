@@ -621,6 +621,12 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         discovery?.Schema ?? "mod-worker-discovery/v1",
         discovery?.Digest,
         inputDigest);
+    var modVersion = !string.IsNullOrWhiteSpace(input.ModVersion)
+        ? input.ModVersion
+        : catalog?.Manifests.FirstOrDefault(x => string.Equals(x.ModId, input.ModId, StringComparison.Ordinal))?.Version;
+    var configuration = !string.IsNullOrWhiteSpace(input.Configuration)
+        ? input.Configuration
+        : profile?.Configuration;
     var manifest = new ModWorkerRunManifest(WorkerSchema, runId, Environment.ProcessId, started.ToString("O"), finished.ToString("O"), status, exit,
         profile?.TargetGameVersion ?? input.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion, input.Seed,
         catalog?.SnapshotId ?? profile?.SnapshotId ?? Path.GetFileName(input.SnapshotDirectory ?? ""), catalog?.SnapshotContentSha256 ?? profile?.SnapshotContentSha256 ?? "", input.ModId ?? "<missing>",
@@ -645,7 +651,10 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         ResolutionLineage = resolutionLineage,
         CollectorLineage = collectorLineage,
         RuntimeCompatibilityEvidencePath = input.RuntimeCompatibilityEvidencePath,
-        RuntimeCompatibilityEvidenceId = runtimeEvidence?.ObservationId
+        RuntimeCompatibilityEvidenceId = runtimeEvidence?.ObservationId,
+        ModVersion = modVersion,
+        Scenario = input.Scenario,
+        Configuration = configuration
     };
     if (!string.IsNullOrWhiteSpace(input.BuildManifestPath) && File.Exists(input.BuildManifestPath))
         File.Copy(input.BuildManifestPath, Path.Combine(output, "build-manifest.json"), overwrite: false);
@@ -668,6 +677,9 @@ static void WriteOutputs(string output, string runId, DateTimeOffset started, Mo
         runtimeCompatibilityEvidenceId = runtimeEvidence?.ObservationId,
         profileLineage = lineage,
         modId = input.ModId,
+        modVersion,
+        scenario = input.Scenario,
+        configuration,
         targetGameVersion = profile?.TargetGameVersion ?? input.TargetGameVersion ?? ModCatalogConstants.TargetGameVersion,
         seed = input.Seed,
         requestedPathCount = (input.RequestedPaths ?? []).Count + (input.RequestedDllPath is null ? 0 : 1) + (input.RequestedPckPath is null ? 0 : 1),

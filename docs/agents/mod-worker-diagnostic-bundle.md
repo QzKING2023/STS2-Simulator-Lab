@@ -7,6 +7,9 @@ shared JSON records in
 [`src/SimulatorLab.Core/Mods/ModWorkerContracts.cs`](../../src/SimulatorLab.Core/Mods/ModWorkerContracts.cs)
 and the output boundary in
 [`src/SimulatorLab.Core/Mods/ModWorkerOutputBoundary.cs`](../../src/SimulatorLab.Core/Mods/ModWorkerOutputBoundary.cs).
+The run manifest carries the reproduction metadata (`modVersion`, `scenario`,
+and `configuration`) alongside the seed and input digest; keep those fields
+aligned when changing the producer or adapter.
 
 The Core seam is
 [`src/SimulatorLab.Core/ModWorkerDiagnosticBundleAdapter.cs`](../../src/SimulatorLab.Core/ModWorkerDiagnosticBundleAdapter.cs).
