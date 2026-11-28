@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PROTOTYPE (throwaway benchmark for Wayfinder #65): pure-native Stats cohort mode throughput & memory benchmark -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>13.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>BenchWorker</AssemblyName>
+    <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">D:\SteamLibrary\steamapps\common\Slay the Spire 2\data_sts2_windows_x86_64</Sts2DataDir>
+    <HostSourceDir Condition="'$(HostSourceDir)' == ''">..\..\.build\pinned-inputs\watcher-native-host</HostSourceDir>
+    <LabRoot Condition="'$(LabRoot)' == ''">..\..</LabRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
+    <Publicize Include="sts2" IncludeVirtualMembers="false" IncludeCompilerGeneratedMembers="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="sts2" HintPath="$(Sts2DataDir)\sts2.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="$(Sts2DataDir)\GodotSharp.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(Sts2DataDir)\0Harmony.dll" Private="false" />
+    <ProjectReference Include="..\..\src\SimulatorLab.Core\SimulatorLab.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\native-run\GameBootstrap.cs" Link="Shared\GameBootstrap.cs" />
+    <Compile Include="..\native-run\HeadlessGodot.cs" Link="Shared\HeadlessGodot.cs" />
+    <Compile Include="..\native-run\GodotNativeTripwire.cs" Link="Shared\GodotNativeTripwire.cs" />
+    <Compile Include="$(HostSourceDir)\MainLoopContext.cs" Link="Shared\MainLoopContext.cs" />
+    <Compile Include="$(HostSourceDir)\MemorySaveStore.cs" Link="Shared\MemorySaveStore.cs" />
+    <Compile Include="$(HostSourceDir)\OfflineLocalization.cs" Link="Shared\OfflineLocalization.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Sts2DataDir" Value="$(Sts2DataDir)" />
+    <RuntimeHostConfigurationOption Include="LabRoot" Value="$(LabRoot)" />
+  </ItemGroup>
+</Project>
