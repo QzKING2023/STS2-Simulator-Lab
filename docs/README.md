@@ -8,12 +8,10 @@ The documentation is grouped by the question it answers. Reports keep their orig
 - [Milestone status](milestones/MILESTONE_STATUS.md) records the latest milestone state.
 - [M1 final acceptance](milestones/M1_FINAL_ACCEPTANCE.md) is the sealed M1 result and its declared limits.
 - [Long-term roadmap](milestones/LONG_TERM_ROADMAP.md) records the current direction.
-- [Cross-version adaptation roadmap](milestones/CROSS_VERSION_ADAPTATION_ROADMAP.md) is the current planning route for the `0.111.0 → 0.113.x` adapter and its cleanup boundary.
-- [Cross-version adaptation spec](milestones/CROSS_VERSION_ADAPTATION_SPEC.md) records the problem, user stories, implementation decisions, testing decisions and scope.
-- [Single-session execution path and prompts](prompts/CROSS_VERSION_EXECUTION_PATH.md) splits the route into one-session stages, model routing, commit gates, Issue closure and final push.
-- [Cross-version adaptation ticket mirror](milestones/CROSS_VERSION_ADAPTATION_TICKETS.md) mirrors the dependency-ordered GitHub wayfinder tickets until the final cleanup stage removes local tracking copies.
+- [Developer Compatibility Preview spec](https://github.com/QzKING2023/STS2-Simulator-Lab/issues/52) and [implementation tickets](https://github.com/QzKING2023/STS2-Simulator-Lab/issues/53) define the active profile-bound community feedback route.
+- [Cross-version adaptation roadmap](milestones/CROSS_VERSION_ADAPTATION_ROADMAP.md), [spec](milestones/CROSS_VERSION_ADAPTATION_SPEC.md), [single-session execution path](prompts/CROSS_VERSION_EXECUTION_PATH.md), and [ticket mirror](milestones/CROSS_VERSION_ADAPTATION_TICKETS.md) are retained historical planning and evidence references; the former wayfinder issues are closed.
 - [M2 full-run plan](mods/MOD_FULL_RUN_EXECUTION_PLAN.md) defines the role-Mod flow/content compatibility gates and phase gates.
-- [Consolidated `0.113.0` re-adaptation prompts](prompts/MOD_RE_ADAPTATION_PHASE_PROMPTS_0113.md) are retained as historical beta execution material; [current `0.113.1` session prompts](prompts/STS2_01131_SESSION_PROMPTS.md) and the [cross-version adaptation roadmap](milestones/CROSS_VERSION_ADAPTATION_ROADMAP.md) are the active route.
+- [Consolidated `0.113.0` re-adaptation prompts](prompts/MOD_RE_ADAPTATION_PHASE_PROMPTS_0113.md) and [current `0.113.1` session prompts](prompts/STS2_01131_SESSION_PROMPTS.md) remain historical execution material.
 - [Current `0.113.1` phase-zero recheck](research/STS2_01131_PHASE0_RECHECK_20261116.md) records the active game and Workshop identities.
 - [`0.113.1` phase 0/1 freeze](reports/phase0-1-01131-freeze.md) records the real game input pin, immutable Workshop snapshot, and explicit exact-variant boundary.
 - [`0.113.1` current Mod snapshot](reports/phase0-current-mod-snapshot-01131.md) records the latest 14-item Workshop capture and current profile.

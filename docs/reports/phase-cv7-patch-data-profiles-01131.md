@@ -26,4 +26,4 @@ The fixture values are representative contract inputs. They establish the indepe
 
 `dotnet run --project tests/SimulatorLab.Core.Checks/SimulatorLab.Core.Checks.csproj -c Release --no-build` passed all 265 contract checks, including the CV-7 catalog, selection mismatch, difference inventory, fixture, and report assertions.
 
-The report status is `PARTIAL`. Runtime-family identity is `PASS`; patch-data evidence remains `PARTIAL` until an independently captured `0.113.0` input supplies native card, value, and content observations.
+The report status is `PARTIAL` (baseline adjusted to `0.113.1`). Runtime-family identity is `PASS`; `0.113.0` is no longer obtainable from Steam and no local `0.113.0` minimal mirror exists (only the `BLOCKED` audit `.build/phase0-0113-20261114-114827/phase0-input-audit.json`), so `0.113.1` is adopted as the sole native baseline for `sts2-0.113.x` while `0.113.0` remains a contract/regression fixture.

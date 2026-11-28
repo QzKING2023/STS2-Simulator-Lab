@@ -1,6 +1,8 @@
 # 跨版本适配票据镜像
 
-GitHub [wayfinder map #42](https://github.com/QzKING2023/STS2-Simulator-Lab/issues/42) 及其子票据 [#43–#51](https://github.com/QzKING2023/STS2-Simulator-Lab/issues/43) 已发布，原生 blocking edges 已建立。本文保留可读镜像；Issue 正文、状态、评论和依赖关系是权威来源。
+> **状态：历史镜像。** GitHub wayfinder map #42 与 CV-6/CV-7/CV-8（#49–#51）已于 2026-11-21 关闭并标记为 `wontfix`。当前 Preview 任务图是 #52 的 #53–#57；本文只保留旧决策和证据入口。
+
+GitHub [wayfinder map #42](https://github.com/QzKING2023/STS2-Simulator-Lab/issues/42) 及其子票据 [#43–#51](https://github.com/QzKING2023/STS2-Simulator-Lab/issues/43) 曾经发布，原生 blocking edges 曾经建立。本文保留可读镜像；Issue 正文、状态、评论和依赖关系是历史权威来源。
 
 每张票据是一条可独立验收的决策或纵切片，使用 `wayfinder:task` 或 `wayfinder:grilling` 标签；它们不是 `ready-for-agent` 实现票据，直到规划决策闭合后再转换为实现 tickets。
 

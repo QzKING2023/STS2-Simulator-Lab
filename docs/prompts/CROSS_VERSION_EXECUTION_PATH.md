@@ -2,6 +2,8 @@
 
 更新：2026-11-19。每个阶段都必须在一个新会话内完成：一个 seam、一个语义集或一个 Mod，阶段结束时集成、验证、审查并产生一个提交。当前 `0.113.1` 快照的 role-bearing 分母只有 `P3MakotoMod`；`MinionLib` 是 foundation，CVC 是适配器/functional 输入，旧 Watcher 等阵容只作历史对照或未来新快照准入，不能直接套入当前分母。
 
+> **状态：历史执行路径。** 当前活动实现以 profile-bound Developer Compatibility Preview（GitHub #52 及 #53–#57）为准；本文件保留旧阶段提示和验证预算，避免把已关闭的 CV-6/CV-7/CV-8 重新当作活动票据。
+
 ## 模式 A：日常探索 / 排障（Probe / Fix，配合 `$stop-that-shit`）
 
 当你在阶段内排查崩溃、验证单次提交或做状态汇总（而不是做最终阶段提交/里程碑封版）时，使用以下轻量契约，避免反复验证、多路重跑和防御性废话：

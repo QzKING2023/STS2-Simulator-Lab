@@ -189,3 +189,51 @@ A versioned, auditable description of the target game build, Mod snapshot, depen
 **Re-adaptation baseline**:
 The first compatibility baseline established for a new canonical-input profile. It revalidates the applicable original flow, shared foundation, role-bearing roster, dual gates, and stability contract without converting evidence from an earlier profile into evidence for the new one.
 
+## Community preview
+
+**Developer compatibility preview**:
+A public, profile-bound release of the Lab runner and diagnostic tooling for Mod authors to exercise local compatibility. It is an experiment and evidence-collection surface, not a stable public Mod SDK or a promise of broad Mod compatibility.
+
+**Community diagnostic bundle**:
+A user-exported, sanitized package containing the profile, Mod and dependency metadata, classification, reproduction parameters, and permitted trace data for maintainer triage. It is uploaded explicitly by the user; it is not background network telemetry.
+
+**Local telemetry**:
+Measurements and classifications collected during a local run for diagnosis and evidence, without sending data to a remote service.
+_Avoid_: automatic telemetry, background telemetry
+
+**Triage submission**:
+An unverified community report or diagnostic bundle received for investigation. It remains a lead until maintainers reproduce it under the same canonical-input profile.
+
+**Maintainer-reproduced evidence**:
+Evidence produced when maintainers reproduce a triage submission under the same canonical-input profile and collector, after which the result may enter the evidence matrix with its observed classification.
+
+**Profile-bound preview**:
+A preview release whose supported target, inputs, and evidence lineage are tied to one canonical-input profile. A profile change creates a new preview and report version; earlier reports remain unchanged.
+
+**Preview execution trust boundary**:
+The preview loads user-supplied Mod code in an isolated process for local execution, but it is not an operating-system sandbox for hostile code. Users are responsible for the Mods they choose to run.
+
+## Mod developer workbench
+
+**Full-run cohort**:
+A batch of headless native runs starting from normal run initialization through map progression, rewards, events, and acts to `RunVictory`, `Death`, or an explicit flow stop, used for full-run win-rate, draft-policy, survival, and regression statistics.
+_Avoid_: full simulation, macro win-rate test
+
+**Encounter cohort**:
+A batch of headless native combat executions entering a specified encounter with declared deck, relic, potion, and HP inputs, used to isolate per-card damage, block, HP-loss, and win-rate metrics against specific enemies.
+_Avoid_: single fight test, combat micro-sim
+
+**Stats cohort mode**:
+High-throughput headless native execution mode that omits CombatSolver search and per-step full-state serialization, aggregating run and combat statistics in memory across concurrent workers.
+_Avoid_: fast mode, unchecked mode
+
+**Audit repro mode**:
+Full-fidelity single-run execution mode that retains complete state/RNG traces and sanitized diagnostic bundle output, used to reproduce crashes, softlocks, or anomalous seeds surfaced by a stats cohort.
+_Avoid_: debug mode, full trace mode
+
+**Policy hint**:
+A lightweight, Mod-author-supplied scoring or priority extension for the native player-visible baseline policy, guiding custom resources or synergies without implementing a combat simulator mirror.
+_Avoid_: Mod mirror, custom solver
+
+
+

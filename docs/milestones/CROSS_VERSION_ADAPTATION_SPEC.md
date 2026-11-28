@@ -1,5 +1,7 @@
 # 跨版本适配框架规范
 
+> **状态：历史参考。** 当前实现路线已转为 profile-bound Developer Compatibility Preview（GitHub #52 及 #53–#57）。本规范保留跨版本 profile、证据 lineage 和适配边界的背景决策，不再产生新的活动 wayfinder 票据。
+
 ## Problem Statement
 
 SimulatorLab 已在 `0.111.0` 正式版下证明原版离线执行和模拟框架基本可用。当前目标运行时是 `0.113.x`，但大部分角色 Mod 的程序集或兼容目录没有随游戏测试版同步更新。仅等待每个 Mod 上游发布新版本，会让基础库已经可用的工作被角色 Mod 更新节奏阻塞。
